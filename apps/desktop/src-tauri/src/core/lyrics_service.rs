@@ -50,7 +50,7 @@ impl LyricsService {
             .and_then(|s| serde_json::from_str::<LyricsStoreDisk>(&s).ok())
             .unwrap_or_default();
         let client = reqwest::Client::builder()
-            .user_agent("YT Music Glass Desktop v1.2.0")
+            .user_agent("YT Music Glass Desktop v1.2.1")
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .unwrap_or_default();
@@ -176,20 +176,94 @@ impl LyricsService {
         }
     }
 
-    pub async fn fetch_from_lrclib(&mut self, track: &CleanedTrack, pin_offline: bool) -> Option<ResolvedLyrics> {
-        let raw_query = format!("{} {}", track.artist, track.title);
-        let q = urlencoding::encode(&raw_query);
-        let url = format!("https://lrclib.net/api/search?q={q}");
+    async fn fetch_exact(&self, track: &CleanedTrack) -> Option<LrclibCandidate> {
+        if track.title.trim().is_empty() || track.artist.trim().is_empty() {
+            return None;
+        }
+        let mut url = format!(
+            "https://lrclib.net/api/get?artist_name={}&track_name={}",
+            urlencoding::encode(&track.artist),
+            urlencoding::encode(&track.title)
+        );
+        if let Some(ref album) = track.album {
+            if !album.trim().is_empty() {
+                url.push_str(&format!("&album_name={}", urlencoding::encode(album)));
+            }
+        }
+        if track.raw.duration > 0.0 {
+            url.push_str(&format!("&duration={}", track.raw.duration.round() as i64));
+        }
         let resp = self.client.get(url).send().await.ok()?;
         if !resp.status().is_success() {
             return None;
         }
-        let candidates: Vec<LrclibCandidate> = resp.json().await.ok()?;
-        if candidates.is_empty() {
-            return None;
+        resp.json::<LrclibCandidate>().await.ok()
+    }
+
+    async fn search_lrclib(&self, query: &str) -> Vec<LrclibCandidate> {
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+        let q = urlencoding::encode(trimmed);
+        let url = format!("https://lrclib.net/api/search?q={q}");
+        let Ok(resp) = self.client.get(url).send().await else {
+            return Vec::new();
+        };
+        if !resp.status().is_success() {
+            return Vec::new();
+        }
+        resp.json::<Vec<LrclibCandidate>>().await.unwrap_or_default()
+    }
+
+    pub async fn fetch_from_lrclib(
+        &mut self,
+        track: &CleanedTrack,
+        pin_offline: bool,
+        native_fallback: Option<&str>,
+    ) -> Option<ResolvedLyrics> {
+        // 1. Try exact LRCLIB lookup first (matching macOS LyricsService)
+        let exact = self.fetch_exact(track).await;
+        if let Some(ref ex) = exact {
+            if ex.synced_lyrics.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
+                let parsed = LrcParser::parse_lrc(ex.synced_lyrics.as_deref().unwrap_or(""), track.raw.duration);
+                let vid = track.raw.id.trim();
+                let record = CachedLyricsRecord {
+                    track_key: track.track_key.clone(),
+                    video_id: if vid.is_empty() { None } else { Some(vid.to_string()) },
+                    meta_slug: Some(Self::meta_slug(track)),
+                    source: LyricsSource::LrclibSynced,
+                    candidate_id: Some(ex.id),
+                    plain_lyrics: ex.plain_lyrics.clone(),
+                    synced_lyrics: ex.synced_lyrics.clone(),
+                    candidates: vec![ex.clone()],
+                    last_accessed_at: now_ms(),
+                    pinned_offline: pin_offline,
+                };
+                self.disk.cache.insert(track.track_key.clone(), record);
+                self.persist();
+                return Some(ResolvedLyrics {
+                    source: LyricsSource::LrclibSynced,
+                    parsed,
+                    candidate_id: Some(ex.id),
+                    candidates: vec![ex.clone()],
+                });
+            }
         }
 
-        let best = candidates
+        // 2. Fuzzy search: "artist title", then fallback to "title" only if empty
+        let primary_query = format!("{} {}", track.artist, track.title);
+        let mut candidates = self.search_lrclib(&primary_query).await;
+        if candidates.is_empty() && !track.artist.trim().is_empty() && !track.title.trim().is_empty() {
+            candidates = self.search_lrclib(&track.title).await;
+        }
+        if let Some(ex) = exact {
+            if !candidates.iter().any(|c| c.id == ex.id) {
+                candidates.insert(0, ex);
+            }
+        }
+
+        if let Some(best) = candidates
             .iter()
             .max_by_key(|c| {
                 let mut score: i64 = 0;
@@ -198,47 +272,90 @@ impl LyricsService {
                 } else if c.plain_lyrics.as_deref().map(|s| !s.trim().is_empty()).unwrap_or(false) {
                     score += 200;
                 }
-                let diff = (c.duration - track.raw.duration).abs();
-                score -= diff as i64;
+                if track.raw.duration > 0.0 {
+                    let diff = (c.duration - track.raw.duration).abs();
+                    score -= diff as i64;
+                }
                 score
-            })?
-            .clone();
-
-        let (source, parsed) = if let Some(ref synced) = best.synced_lyrics {
-            if !synced.trim().is_empty() {
-                (LyricsSource::LrclibSynced, LrcParser::parse_lrc(synced, track.raw.duration))
+            })
+            .cloned()
+        {
+            let resolved_pair = if let Some(ref synced) = best.synced_lyrics {
+                if !synced.trim().is_empty() {
+                    Some((LyricsSource::LrclibSynced, LrcParser::parse_lrc(synced, track.raw.duration)))
+                } else if let Some(ref plain) = best.plain_lyrics {
+                    if !plain.trim().is_empty() {
+                        Some((LyricsSource::LrclibPlain, LrcParser::parse_plain(plain)))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
             } else if let Some(ref plain) = best.plain_lyrics {
-                (LyricsSource::LrclibPlain, LrcParser::parse_plain(plain))
+                if !plain.trim().is_empty() {
+                    Some((LyricsSource::LrclibPlain, LrcParser::parse_plain(plain)))
+                } else {
+                    None
+                }
             } else {
-                return None;
+                None
+            };
+
+            if let Some((source, parsed)) = resolved_pair {
+                let vid = track.raw.id.trim();
+                let record = CachedLyricsRecord {
+                    track_key: track.track_key.clone(),
+                    video_id: if vid.is_empty() { None } else { Some(vid.to_string()) },
+                    meta_slug: Some(Self::meta_slug(track)),
+                    source,
+                    candidate_id: Some(best.id),
+                    plain_lyrics: best.plain_lyrics.clone(),
+                    synced_lyrics: best.synced_lyrics.clone(),
+                    candidates: candidates.clone(),
+                    last_accessed_at: now_ms(),
+                    pinned_offline: pin_offline,
+                };
+                self.disk.cache.insert(track.track_key.clone(), record);
+                self.persist();
+
+                return Some(ResolvedLyrics {
+                    source,
+                    parsed,
+                    candidate_id: Some(best.id),
+                    candidates,
+                });
             }
-        } else if let Some(ref plain) = best.plain_lyrics {
-            (LyricsSource::LrclibPlain, LrcParser::parse_plain(plain))
-        } else {
-            return None;
-        };
+        }
 
-        let vid = track.raw.id.trim();
-        let record = CachedLyricsRecord {
-            track_key: track.track_key.clone(),
-            video_id: if vid.is_empty() { None } else { Some(vid.to_string()) },
-            meta_slug: Some(Self::meta_slug(track)),
-            source,
-            candidate_id: Some(best.id),
-            plain_lyrics: best.plain_lyrics.clone(),
-            synced_lyrics: best.synced_lyrics.clone(),
-            candidates: candidates.clone(),
-            last_accessed_at: now_ms(),
-            pinned_offline: pin_offline,
-        };
-        self.disk.cache.insert(track.track_key.clone(), record);
-        self.persist();
+        // 3. Fallback to YouTube Music native lyrics if LRCLIB has no match
+        if let Some(native) = native_fallback.map(str::trim).filter(|s| !s.is_empty()) {
+            let parsed = LrcParser::parse_plain(native);
+            if !parsed.plain_lines.is_empty() {
+                let vid = track.raw.id.trim();
+                let record = CachedLyricsRecord {
+                    track_key: track.track_key.clone(),
+                    video_id: if vid.is_empty() { None } else { Some(vid.to_string()) },
+                    meta_slug: Some(Self::meta_slug(track)),
+                    source: LyricsSource::YtmNative,
+                    candidate_id: None,
+                    plain_lyrics: Some(native.to_string()),
+                    synced_lyrics: None,
+                    candidates: Vec::new(),
+                    last_accessed_at: now_ms(),
+                    pinned_offline: pin_offline,
+                };
+                self.disk.cache.insert(track.track_key.clone(), record);
+                self.persist();
+                return Some(ResolvedLyrics {
+                    source: LyricsSource::YtmNative,
+                    parsed,
+                    candidate_id: None,
+                    candidates: Vec::new(),
+                });
+            }
+        }
 
-        Some(ResolvedLyrics {
-            source,
-            parsed,
-            candidate_id: Some(best.id),
-            candidates,
-        })
+        None
     }
 }

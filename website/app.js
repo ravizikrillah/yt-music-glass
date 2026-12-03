@@ -78,7 +78,7 @@
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const tag = data.tag_name || 'v1.2.0';
+      const tag = data.tag_name || 'v1.2.1';
       const assets = Array.isArray(data.assets) ? data.assets : [];
       const mapped = mapReleaseAssets(assets);
       const primaryAsset = mapped[detected.key] || mapped['mac-arm64'] || assets[0];

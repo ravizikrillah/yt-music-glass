@@ -1,5 +1,6 @@
 pub mod core;
 
+use crate::core::lrc::LrcParser;
 use crate::core::lyrics_service::LyricsService;
 use crate::core::models::{
     now_ms, CleanedTrack, LrclibCandidate, LyricsSource, ParsedLyrics, PlaybackSnapshot, SyncCalculator,
@@ -275,6 +276,7 @@ fn ensure_companion_window(
         .title(title)
         .inner_size(w, h)
         .transparent(transparent)
+        .shadow(!transparent)
         .decorations(decorations)
         .always_on_top(always_on_top)
         .skip_taskbar(skip_taskbar)
@@ -352,6 +354,24 @@ async fn ytmg_bridge_event(
             "toggleSidebar" => {
                 toggle_window_visibility(&app, "sidebar");
             }
+            "toggleFullscreen" => {
+                toggle_window_visibility(&app, "fullscreen");
+            }
+            "toggleHud" => {
+                toggle_window_visibility(&app, "hud");
+            }
+            "toggleMini" => {
+                toggle_window_visibility(&app, "mini-player");
+            }
+            "togglePalette" => {
+                toggle_window_visibility(&app, "command-palette");
+            }
+            "openSettings" => {
+                if let Some(w) = app.get_webview_window("settings") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
             "offlineTracksDiscovered" => {
                 if let Some(arr) = val.get("tracks").and_then(|v| v.as_array()) {
                     let tracks: Vec<TrackInfo> = arr
@@ -373,7 +393,7 @@ async fn ytmg_bridge_event(
                                         .unwrap_or_else(std::env::temp_dir)
                                         .join("YTMusicGlass"),
                                 );
-                                let fetched = tmp_svc.fetch_from_lrclib(&cleaned, true).await;
+                                let fetched = tmp_svc.fetch_from_lrclib(&cleaned, true, None).await;
                                 if let Some(res) = fetched {
                                     let mut g = state_arc.lock().await;
                                     if let Some(cand) = res.candidates.first() {
@@ -396,6 +416,15 @@ async fn ytmg_bridge_event(
     let track_opt: Option<TrackInfo> = serde_json::from_value(val["track"].clone()).ok();
     let is_offline_context = val.get("isOfflineContext").and_then(|v| v.as_bool()).unwrap_or(false);
     let site_mode = val.get("platform").and_then(|v| v.as_str()).unwrap_or("ytm").to_string();
+    let native_lyrics = val
+        .get("nativeLyrics")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let accent_rgb_opt = val
+        .get("accentRgb")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
 
     let mut need_fetch: Option<CleanedTrack> = None;
     let mut need_translate: Option<(String, Vec<String>, String, String, bool)> = None;
@@ -405,6 +434,9 @@ async fn ytmg_bridge_event(
         let mut g = state.lock().await;
         g.site_mode = site_mode;
         g.playback = playback.clone();
+        if let Some(rgb) = accent_rgb_opt {
+            g.accent_rgb = rgb;
+        }
 
         if let Some(raw_track) = track_opt {
             let cleaned = MetadataNormalizer::normalize(raw_track);
@@ -491,12 +523,13 @@ async fn ytmg_bridge_event(
     if let Some(cleaned) = need_fetch {
         let state_arc = Arc::clone(state.inner());
         let app_clone = app.clone();
+        let native_fb = native_lyrics.clone();
         tokio::spawn(async move {
             let app_dir = dirs::data_local_dir()
                 .unwrap_or_else(std::env::temp_dir)
                 .join("YTMusicGlass");
             let mut svc = LyricsService::new(app_dir);
-            let res = svc.fetch_from_lrclib(&cleaned, is_offline_context).await;
+            let res = svc.fetch_from_lrclib(&cleaned, is_offline_context, native_fb.as_deref()).await;
             let mut trans_job = None;
             let snap = {
                 let mut g = state_arc.lock().await;
@@ -605,6 +638,18 @@ async fn ytmg_command(
         }
         "toggle_mini" => {
             toggle_window_visibility(&app, "mini-player");
+            return Ok(());
+        }
+        "toggle_sidebar" => {
+            toggle_window_visibility(&app, "sidebar");
+            return Ok(());
+        }
+        "toggle_fullscreen" => {
+            toggle_window_visibility(&app, "fullscreen");
+            return Ok(());
+        }
+        "toggle_palette" => {
+            toggle_window_visibility(&app, "command-palette");
             return Ok(());
         }
         "open_settings" => {
@@ -750,6 +795,44 @@ async fn ytmg_command(
                     let _ = main_win.eval(&format!("window.__ytmgSetTheme && window.__ytmgSetTheme({});", g.theme_enabled));
                 }
             }
+            "set_font_style" => {
+                let next = data
+                    .get("fontStyle")
+                    .and_then(|v| v.as_str())
+                    .map(|s| if s == "sfpro" { "sfpro" } else { "roboto" })
+                    .unwrap_or_else(|| if g.font_style == "sfpro" { "roboto" } else { "sfpro" });
+                g.font_style = next.to_string();
+                if let Some(main_win) = app.get_webview_window("main") {
+                    let _ = main_win.eval(&format!("window.__ytmgSetFontStyle && window.__ytmgSetFontStyle('{next}');"));
+                }
+            }
+            "select_candidate" => {
+                if let Some(cand_id) = data.get("id").and_then(|v| v.as_i64()) {
+                    if let Some(cand) = g.candidates.iter().find(|c| c.id == cand_id).cloned() {
+                        let dur = g.cleaned_track.as_ref().map(|t| t.raw.duration).unwrap_or(0.0);
+                        let (src, parsed) = if let Some(ref synced) = cand.synced_lyrics {
+                            if !synced.trim().is_empty() {
+                                (LyricsSource::LrclibSynced, LrcParser::parse_lrc(synced, dur))
+                            } else {
+                                (LyricsSource::LrclibPlain, LrcParser::parse_plain(cand.plain_lyrics.as_deref().unwrap_or("")))
+                            }
+                        } else {
+                            (LyricsSource::LrclibPlain, LrcParser::parse_plain(cand.plain_lyrics.as_deref().unwrap_or("")))
+                        };
+                        g.selected_candidate_id = Some(cand.id);
+                        g.lyrics_source = Some(src);
+                        g.parsed = Some(parsed);
+                        g.status = if src.is_synced() {
+                            "synced".to_string()
+                        } else {
+                            "plainFallback".to_string()
+                        };
+                        g.status_message = String::new();
+                        g.translated_lines.clear();
+                        g.recompute_romanization();
+                    }
+                }
+            }
             "switch_site" => {
                 g.site_mode = if g.site_mode == "ytm" {
                     "youtube".to_string()
@@ -841,6 +924,9 @@ pub fn run() {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                     dock_sidebar_to_main(&app_for_events);
                 }
+                WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                    app_for_events.exit(0);
+                }
                 _ => {}
             });
 
@@ -851,6 +937,7 @@ pub fn run() {
                 let _ = pill.show();
             }
             let _ = ensure_companion_window(&handle, "sidebar", "sidebar", "Lyrics Sidebar", 340.0, 820.0, true, false, false, true);
+            let _ = ensure_companion_window(&handle, "fullscreen", "fullscreen", "Full-Screen Lyrics", 1120.0, 720.0, false, false, true, false);
             let _ = ensure_companion_window(&handle, "command-palette", "command-palette", "Quick Command Palette", 560.0, 420.0, true, true, false, true);
             let _ = ensure_companion_window(&handle, "settings", "settings", "Settings", 520.0, 480.0, false, false, true, false);
             let _ = ensure_companion_window(&handle, "about", "about", "About YT Music Glass", 440.0, 340.0, false, false, true, false);
@@ -863,6 +950,7 @@ pub fn run() {
                     &MenuItem::with_id(&handle, "next", "Next Track", true, None::<&str>)?,
                     &MenuItem::with_id(&handle, "prev", "Previous Track", true, None::<&str>)?,
                     &MenuItem::with_id(&handle, "sidebar", "Toggle Lyrics Sidebar", true, None::<&str>)?,
+                    &MenuItem::with_id(&handle, "fullscreen", "Full-Screen Lyrics", true, None::<&str>)?,
                     &MenuItem::with_id(&handle, "hud", "Toggle Floating HUD", true, None::<&str>)?,
                     &MenuItem::with_id(&handle, "mini", "Toggle Mini Player", true, None::<&str>)?,
                     &MenuItem::with_id(&handle, "pill", "Toggle Lyric Pill", true, None::<&str>)?,
@@ -893,6 +981,7 @@ pub fn run() {
                         }
                     }
                     "sidebar" => toggle_window_visibility(app, "sidebar"),
+                    "fullscreen" => toggle_window_visibility(app, "fullscreen"),
                     "hud" => toggle_window_visibility(app, "hud"),
                     "mini" => toggle_window_visibility(app, "mini-player"),
                     "pill" => toggle_window_visibility(app, "lyric-pill"),

@@ -36,9 +36,62 @@
   function isAdPlaying() {
     return Boolean(
       document.querySelector(
-        '#movie_player.ad-showing, #movie_player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay-layout'
+        '#movie_player.ad-showing, #movie_player.ad-interrupting, .ad-showing, .ytp-ad-player-overlay-layout, .ytp-ad-preview-container, .ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern'
       )
     );
+  }
+
+  function skipActiveAds() {
+    const video = getVideo();
+    const adActive = isAdPlaying();
+
+    const dismissSelectors = [
+      '.ytp-ad-overlay-close-button',
+      'ytmusic-mealbar-promo-renderer #dismiss-button',
+      'ytmusic-mealbar-promo-renderer button[aria-label*="No thanks" i]',
+      'ytmusic-mealbar-promo-renderer button[aria-label*="Lain kali" i]',
+      'tp-yt-paper-dialog[aria-label*="Premium" i] #dismiss-button',
+    ];
+    for (let i = 0; i < dismissSelectors.length; i++) {
+      const btn = document.querySelector(dismissSelectors[i]);
+      if (btn && typeof btn.click === 'function') {
+        try { btn.click(); } catch (_) {}
+      }
+    }
+
+    if (adActive) {
+      if (video && !video.muted) {
+        video.__ytmgAdMuted = true;
+        video.muted = true;
+      }
+
+      const skipBtn = document.querySelector(
+        '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button'
+      );
+      if (skipBtn && typeof skipBtn.click === 'function') {
+        try { skipBtn.click(); } catch (_) {}
+      }
+
+      if (video && Number.isFinite(video.duration) && video.duration > 0) {
+        if (video.currentTime < video.duration - 0.1) {
+          video.__ytmgAdSpedUp = true;
+          try { video.playbackRate = 16; } catch (_) {}
+          try { video.currentTime = video.duration; } catch (_) {}
+        }
+        if (video.paused) {
+          try { video.play().catch(function () {}); } catch (_) {}
+        }
+      }
+    } else if (video) {
+      if (video.__ytmgAdMuted) {
+        video.muted = false;
+        delete video.__ytmgAdMuted;
+      }
+      if (video.__ytmgAdSpedUp) {
+        try { video.playbackRate = 1; } catch (_) {}
+        delete video.__ytmgAdSpedUp;
+      }
+    }
   }
 
   function extractIdFromArt(url) {
@@ -180,6 +233,164 @@
     return null;
   }
 
+  function isTauriRuntime() {
+    return Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+  }
+
+  function invokeTauriCommand(command, payload) {
+    if (!isTauriRuntime()) return;
+    try {
+      window.__TAURI_INTERNALS__.invoke('ytmg_command', { command, payload: payload || {} }).catch(function () {});
+    } catch (_) {}
+  }
+
+  let lastPaletteArtUrl = '';
+  let currentDesktopAccentRgb = '244, 63, 108';
+
+  function hslToRgbTuple(h, s, l) {
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => {
+      const k = (n + h / 30) % 12;
+      return Math.round(255 * (l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1)));
+    };
+    return [f(0), f(8), f(4)];
+  }
+
+  function applyDesktopPalette(r, g, b, artworkUrl) {
+    const accentRgb = `${r}, ${g}, ${b}`;
+    const topR = Math.max(8, Math.round(r * 0.24));
+    const topG = Math.max(8, Math.round(g * 0.24));
+    const topB = Math.max(12, Math.round(b * 0.28));
+    const bgTop = `rgb(${topR}, ${topG}, ${topB})`;
+    const bgBottom = '#050508';
+    currentDesktopAccentRgb = accentRgb;
+    if (typeof window.__ytmgSetPalette === 'function') {
+      window.__ytmgSetPalette(accentRgb, bgTop, bgBottom, artworkUrl || null);
+    }
+  }
+
+  function fallbackPaletteFromString(str) {
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    const hue = hash % 360;
+    return hslToRgbTuple(hue, 0.78, 0.62);
+  }
+
+  function updateDesktopArtworkPalette(artworkUrl) {
+    if (!isTauriRuntime()) return;
+    const key = artworkUrl || '';
+    if (key === lastPaletteArtUrl) return;
+    lastPaletteArtUrl = key;
+
+    if (!key) {
+      applyDesktopPalette(244, 63, 108, null);
+      return;
+    }
+
+    const fb = fallbackPaletteFromString(key);
+    applyDesktopPalette(fb[0], fb[1], fb[2], key);
+
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 16;
+          canvas.height = 16;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, 16, 16);
+          const data = ctx.getImageData(0, 0, 16, 16).data;
+          let bestScore = -1;
+          let best = fb;
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const sat = max === 0 ? 0 : (max - min) / max;
+            const lum = (max + min) / 510;
+            if (lum < 0.14 || lum > 0.88) continue;
+            const score = sat * 2.2 + (1 - Math.abs(lum - 0.55));
+            if (score > bestScore) {
+              bestScore = score;
+              best = [r, g, b];
+            }
+          }
+          if (lastPaletteArtUrl === key) {
+            applyDesktopPalette(best[0], best[1], best[2], key);
+            postSnapshot(true);
+          }
+        } catch (_) {}
+      };
+      img.src = key;
+    } catch (_) {}
+  }
+
+  function installDesktopQuickBar() {
+    if (!isTauriRuntime()) return;
+    if (document.getElementById('ytmg-desktop-quickbar')) return;
+    if (!document.body) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'ytmg-desktop-quickbar';
+    const items = [
+      { label: 'Lyrics', cmd: 'toggle_sidebar', title: 'Toggle Lyrics Sidebar (Ctrl+L)' },
+      { label: 'Full', cmd: 'toggle_fullscreen', title: 'Full-Screen Lyrics (Ctrl+Shift+F)' },
+      { label: 'HUD', cmd: 'toggle_hud', title: 'Floating HUD (Ctrl+H)' },
+      { label: 'Mini', cmd: 'toggle_mini', title: 'Mini Player (Ctrl+M)' },
+      { label: '⌘K', cmd: 'toggle_palette', title: 'Command Palette (Ctrl+K)' },
+      { label: '⚙', cmd: 'open_settings', title: 'Settings (Ctrl+,)' },
+    ];
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ytmg-qb-btn';
+      btn.textContent = item.label;
+      btn.title = item.title;
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        invokeTauriCommand(item.cmd);
+      });
+      bar.appendChild(btn);
+    }
+    document.body.appendChild(bar);
+  }
+
+  if (isTauriRuntime() && !window.__ytmgDesktopShortcutsBound) {
+    window.__ytmgDesktopShortcutsBound = true;
+    window.addEventListener('keydown', (ev) => {
+      const tag = ((ev.target && ev.target.tagName) || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || (ev.target && ev.target.isContentEditable)) return;
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      const k = ev.key.toLowerCase();
+      if (k === 'k') {
+        ev.preventDefault();
+        invokeTauriCommand('toggle_palette');
+      } else if (k === 'l') {
+        ev.preventDefault();
+        invokeTauriCommand('toggle_sidebar');
+      } else if (k === 'f' && ev.shiftKey) {
+        ev.preventDefault();
+        invokeTauriCommand('toggle_fullscreen');
+      } else if (k === 'h') {
+        ev.preventDefault();
+        invokeTauriCommand('toggle_hud');
+      } else if (k === 'm') {
+        ev.preventDefault();
+        invokeTauriCommand('toggle_mini');
+      } else if (k === ',') {
+        ev.preventDefault();
+        invokeTauriCommand('open_settings');
+      }
+    });
+  }
+
   function postSnapshot(force) {
     if (!hasNativeBridge()) {
       return;
@@ -195,6 +406,10 @@
     const track = isYtm ? extractYtmTrack(duration) : extractYouTubeTrack(duration);
     const nativeLyrics = readNativeLyrics(track);
 
+    if (isTauriRuntime() && track) {
+      updateDesktopArtworkPalette(track.artworkUrl || '');
+    }
+
     const sig = [
       track ? track.id : '',
       track ? track.title : '',
@@ -203,6 +418,7 @@
       paused ? 1 : 0,
       ad ? 1 : 0,
       Math.floor(currentTime),
+      isTauriRuntime() ? currentDesktopAccentRgb : '',
     ].join('|');
 
     if (!force && sig === lastSignature) return;
@@ -212,6 +428,7 @@
       platform: isYtm ? 'ytm' : 'youtube',
       track,
       nativeLyrics,
+      accentRgb: isTauriRuntime() ? currentDesktopAccentRgb : undefined,
       isOfflineContext: isYtm ? isCurrentPlaybackOffline() : false,
       playback: {
         currentTime,
@@ -629,7 +846,24 @@
   }, true);
 
   let boundVideo = null;
-  const onVideoChange = () => postSnapshot(true);
+  const onVideoChange = () => {
+    skipActiveAds();
+    postSnapshot(true);
+  };
+
+  let observedPlayer = null;
+  const playerClassObserver = new MutationObserver(() => {
+    skipActiveAds();
+    postSnapshot(true);
+  });
+
+  function bindPlayerClassObserver() {
+    const player = document.getElementById('movie_player');
+    if (!player || player === observedPlayer) return;
+    playerClassObserver.disconnect();
+    observedPlayer = player;
+    playerClassObserver.observe(player, { attributes: true, attributeFilter: ['class'] });
+  }
 
   function bindVideo() {
     const v = getVideo();
@@ -910,6 +1144,9 @@
   }
 
   const observer = new MutationObserver(() => {
+    skipActiveAds();
+    bindPlayerClassObserver();
+    installDesktopQuickBar();
     installPlayerTriggerButton();
     installCustomProgressBar();
     installDynamicLogo();
@@ -923,6 +1160,9 @@
     if (document.body) {
       observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     }
+    skipActiveAds();
+    bindPlayerClassObserver();
+    installDesktopQuickBar();
     installPlayerTriggerButton();
     installCustomProgressBar();
     installDynamicLogo();
@@ -939,6 +1179,9 @@
   }
 
   window.addEventListener('yt-navigate-finish', () => {
+    skipActiveAds();
+    bindPlayerClassObserver();
+    installDesktopQuickBar();
     installPlayerTriggerButton();
     installCustomProgressBar();
     installDynamicLogo();
@@ -949,6 +1192,9 @@
   });
 
   setInterval(() => {
+    skipActiveAds();
+    bindPlayerClassObserver();
+    installDesktopQuickBar();
     installPlayerTriggerButton();
     bindVideo();
     postSnapshot(true);

@@ -3,6 +3,23 @@
 All notable changes to **YT Music Glass** are documented in this file.
 GitHub Releases automatically reads the matching `## [X.Y.Z]` section via [`.github/scripts/release-notes.mjs`](.github/scripts/release-notes.mjs) whenever a `v*` tag is pushed.
 
+## [1.2.1] - 2026-12-03
+
+Ad-blocking & Windows/Linux desktop parity update for **macOS (Apple Silicon & Intel, 13.0+)**, **Windows**, and **Linux**.
+
+### Highlights
+- **Built-In Ad Blocker for Non-Premium Playback:** Intercepts YouTube Music player/ad payloads (`adPlacements`, `playerAds`, `adSlots`) and ad telemetry requests at document start, with an instant runtime auto-mute and auto-skip fallback so tracks start immediately without ads
+- **Desktop Full-Screen Lyrics & Word-by-Word Sync:** Added the Full-Screen Lyrics window (`Ctrl+Shift+F`), word-by-word karaoke sweep, instrumental break dots, LRCLIB candidate version switcher, and font style toggle (`Roboto` / `SF Pro`) in `apps/desktop/`
+- **Dynamic Artwork Palette & Quick-Control Pill on Windows/Linux:** Extracts dominant album artwork colors for live accent & background blur synchronization, paired with an in-page floating glass quick-bar and keyboard shortcuts (`Ctrl+K`, `Ctrl+L`, `Ctrl+Shift+F`, `Ctrl+H`, `Ctrl+M`, `Ctrl+,`)
+- **Windows Lyrics & Window Lifecycle Fixes:** Matched macOS LRCLIB resolution (exact `/api/get` lookup, title-only search fallback, and YouTube Music `nativeLyrics` fallback), ensured `theme-installer.js` reliably injects `theme-glass.css` on WebView2 `document_start`, removed DWM rectangular shadows on transparent overlays, and exited all companion overlays cleanly when closing the main window
+
+### Install
+- **macOS (Apple Silicon & Intel, 13.0+):** Download `YT-Music-Glass-macOS-arm64.dmg` (M1–M4) or `YT-Music-Glass-macOS-x86_64.dmg` (Intel), drag **YT Music Glass.app** into **Applications**, and on first launch right-click → **Open** (or run `xattr -cr "/Applications/YT Music Glass.app"`).
+- **Windows (10/11 x64):** Run `YT-Music-Glass-Windows-x64-Setup.exe` (NSIS installer) or extract `YT-Music-Glass-Windows-x64-Portable.zip`. If SmartScreen prompts on first launch, click **More info → Run anyway**.
+- **Linux (x86_64 / amd64):** Run `chmod +x YT-Music-Glass-Linux-x86_64.AppImage && ./YT-Music-Glass-Linux-x86_64.AppImage` or install via `sudo apt install ./YT-Music-Glass-Linux-amd64.deb`.
+
+**Full Changelog**: https://github.com/ravizikrillah/yt-music-glass/compare/v1.2.0...v1.2.1
+
 ## [1.2.0] - 2026-11-24
 
 Lightweight cross-platform desktop client for YouTube Music & YouTube — now available for **macOS (Apple Silicon & Intel, 13.0+)**, **Windows**, and **Linux** (zero Electron).

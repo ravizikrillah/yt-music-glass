@@ -108,7 +108,7 @@ impl RomanizerStore {
     /// Downloads compact open-source Kanji->Kana reading dictionary from GitHub/CDN once and caches locally.
     pub async fn download_kanji_dictionary() -> Result<HashMap<String, String>, String> {
         let client = reqwest::Client::builder()
-            .user_agent("YTMusicGlass-Desktop/1.2.0")
+            .user_agent("YTMusicGlass-Desktop/1.2.1")
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .map_err(|e| e.to_string())?;

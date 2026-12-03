@@ -56,6 +56,54 @@ html[data-ytmg-theme="apple-glass"][data-ytmg-site="ytm"] a.yt-simple-endpoint[h
   display: none !important;
 }
 
+/* Hide YouTube Music / YouTube ad overlays & companion ads */
+html[data-ytmg-site="ytm"] .ytp-ad-module,
+html[data-ytmg-site="ytm"] .ytp-ad-overlay-container,
+html[data-ytmg-site="ytm"] .ytp-ad-player-overlay,
+html[data-ytmg-site="ytm"] .ytp-ad-player-overlay-layout,
+html[data-ytmg-site="ytm"] .ytp-ad-image-overlay,
+html[data-ytmg-site="ytm"] #player-ads,
+html[data-ytmg-site="ytm"] ytd-ad-slot-renderer,
+html[data-ytmg-site="ytm"] ytmusic-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"] {
+  display: none !important;
+}
+
+/* Desktop (Tauri) floating glass quick-controls pill */
+#ytmg-desktop-quickbar {
+  position: fixed;
+  top: 12px;
+  right: 170px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(16, 16, 24, 0.72);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+#ytmg-desktop-quickbar .ytmg-qb-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+#ytmg-desktop-quickbar .ytmg-qb-btn:hover {
+  background: rgba(var(--ytmg-accent-rgb), 0.28);
+  color: #ffffff;
+}
+
 /* Seamless Top Nav Bar — blends naturally into web canvas & native titlebar */
 html[data-ytmg-theme="apple-glass"][data-ytmg-site="ytm"] ytmusic-nav-bar,
 html[data-ytmg-theme="apple-glass"][data-ytmg-site="ytm"] #nav-bar-background.ytmusic-app-layout {

@@ -81,7 +81,7 @@ fi
 cp -f "${SHARED_WEB}/theme-glass.css" "${SHARED_WEB}/theme-installer.js" "${SHARED_WEB}/bridge.js" "${SHARED_WEB_RES_DIR}/"
 
 TARGET="${ARCH}-apple-macos13.0"
-APP_VERSION="${YTMG_VERSION:-1.2.0}"
+APP_VERSION="${YTMG_VERSION:-1.2.1}"
 
 echo "Compiling ${APP_NAME}.app (${TARGET})..."
 swiftc \
