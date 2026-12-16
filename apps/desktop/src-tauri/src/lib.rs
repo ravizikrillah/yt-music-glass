@@ -289,13 +289,16 @@ fn position_pill(win: &WebviewWindow, edge: &str) {
     if let Ok(Some(monitor)) = win.current_monitor() {
         let m_size = monitor.size();
         let m_pos = monitor.position();
-        let pill_w = 440i32;
-        let pill_h = 38i32;
+        let scale = monitor.scale_factor();
+        let pill_w = (460.0 * scale).round() as i32;
+        let pill_h = (44.0 * scale).round() as i32;
+        let margin_top = (10.0 * scale).round() as i32;
+        let margin_bottom = (54.0 * scale).round() as i32;
         let x = m_pos.x + (m_size.width as i32 - pill_w) / 2;
         let y = if edge == "bottom" {
-            m_pos.y + (m_size.height as i32) - pill_h - 54
+            m_pos.y + (m_size.height as i32) - pill_h - margin_bottom
         } else {
-            m_pos.y + 10
+            m_pos.y + margin_top
         };
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
         let _ = win.set_size(Size::Physical(PhysicalSize::new(pill_w as u32, pill_h as u32)));
@@ -313,12 +316,30 @@ fn dock_sidebar_to_main(app: &AppHandle) {
         return;
     }
     if let (Ok(pos), Ok(size)) = (main_win.outer_position(), main_win.outer_size()) {
-        let side_w = 340u32;
-        let _ = side_win.set_position(Position::Physical(PhysicalPosition::new(
-            pos.x + size.width as i32 + 4,
-            pos.y,
-        )));
-        let _ = side_win.set_size(Size::Physical(PhysicalSize::new(side_w, size.height)));
+        let scale = main_win
+            .current_monitor()
+            .ok()
+            .flatten()
+            .map(|m| m.scale_factor())
+            .unwrap_or(1.0);
+        let side_w = (360.0 * scale).round() as i32;
+        let gap = (4.0 * scale).round() as i32;
+        let outside_x = pos.x + size.width as i32 + gap;
+
+        let target_x = if let Ok(Some(mon)) = main_win.current_monitor() {
+            let mon_right = mon.position().x + mon.size().width as i32;
+            if outside_x + side_w <= mon_right {
+                outside_x
+            } else {
+                // Dock inside the right edge of main_win when screen space is tight
+                (pos.x + size.width as i32 - side_w).max(mon.position().x)
+            }
+        } else {
+            outside_x
+        };
+
+        let _ = side_win.set_position(Position::Physical(PhysicalPosition::new(target_x, pos.y)));
+        let _ = side_win.set_size(Size::Physical(PhysicalSize::new(side_w as u32, size.height)));
     }
 }
 
@@ -908,12 +929,20 @@ pub fn run() {
             let handle = app.handle().clone();
             let init_script = build_init_script();
 
+            #[cfg(target_os = "macos")]
+            const DESKTOP_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15";
+            #[cfg(target_os = "windows")]
+            const DESKTOP_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            const DESKTOP_USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
             let main_win = WebviewWindowBuilder::new(
                 &handle,
                 "main",
                 WebviewUrl::External("https://music.youtube.com".parse().unwrap()),
             )
             .title("YT Music Glass")
+            .user_agent(DESKTOP_USER_AGENT)
             .inner_size(1280.0, 820.0)
             .min_inner_size(760.0, 520.0)
             .initialization_script(&init_script)
@@ -932,11 +961,11 @@ pub fn run() {
 
             let _ = ensure_companion_window(&handle, "hud", "hud", "Floating Lyrics HUD", 640.0, 175.0, true, true, false, true);
             let _ = ensure_companion_window(&handle, "mini-player", "mini", "Mini Player", 356.0, 136.0, true, true, false, true);
-            if let Some(pill) = ensure_companion_window(&handle, "lyric-pill", "pill", "Live Lyric Pill", 440.0, 38.0, true, true, false, true) {
+            if let Some(pill) = ensure_companion_window(&handle, "lyric-pill", "pill", "Live Lyric Pill", 460.0, 44.0, true, true, false, true) {
                 position_pill(&pill, "top");
                 let _ = pill.show();
             }
-            let _ = ensure_companion_window(&handle, "sidebar", "sidebar", "Lyrics Sidebar", 340.0, 820.0, true, false, false, true);
+            let _ = ensure_companion_window(&handle, "sidebar", "sidebar", "Lyrics Sidebar", 360.0, 820.0, true, true, false, true);
             let _ = ensure_companion_window(&handle, "fullscreen", "fullscreen", "Full-Screen Lyrics", 1120.0, 720.0, false, false, true, false);
             let _ = ensure_companion_window(&handle, "command-palette", "command-palette", "Quick Command Palette", 560.0, 420.0, true, true, false, true);
             let _ = ensure_companion_window(&handle, "settings", "settings", "Settings", 520.0, 480.0, false, false, true, false);

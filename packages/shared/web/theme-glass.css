@@ -70,20 +70,27 @@ html[data-ytmg-site="ytm"] ytmusic-engagement-panel-section-list-renderer[target
 
 /* Desktop (Tauri) floating glass quick-controls pill */
 #ytmg-desktop-quickbar {
-  position: fixed;
-  top: 12px;
-  right: 170px;
-  z-index: 9999;
-  display: flex;
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: 3px;
+  padding: 3px 6px;
+  margin-right: 10px;
+  flex-shrink: 0;
   border-radius: 999px;
   background: rgba(16, 16, 24, 0.72);
   backdrop-filter: blur(22px) saturate(1.5);
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+html[data-ytmg-site="youtube"] #ytmg-desktop-quickbar {
+  position: fixed;
+  top: 12px;
+  right: 180px;
+  z-index: 9999;
+  margin-right: 0;
 }
 
 #ytmg-desktop-quickbar .ytmg-qb-btn {

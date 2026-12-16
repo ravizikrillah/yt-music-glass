@@ -18,7 +18,9 @@
         return true;
       }
       if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
-        window.__TAURI_INTERNALS__.invoke('ytmg_bridge_event', { payload: JSON.stringify(payload) }).catch(function () {});
+        window.__TAURI_INTERNALS__.invoke('ytmg_bridge_event', { payload: JSON.stringify(payload) }).catch(function (err) {
+          console.error('[ytmg] ytmg_bridge_event failed:', err);
+        });
         return true;
       }
     } catch (_) {}
@@ -240,7 +242,9 @@
   function invokeTauriCommand(command, payload) {
     if (!isTauriRuntime()) return;
     try {
-      window.__TAURI_INTERNALS__.invoke('ytmg_command', { command, payload: payload || {} }).catch(function () {});
+      window.__TAURI_INTERNALS__.invoke('ytmg_command', { command, payload: payload || {} }).catch(function (err) {
+        console.error('[ytmg] ytmg_command failed:', command, err);
+      });
     } catch (_) {}
   }
 
@@ -333,33 +337,46 @@
 
   function installDesktopQuickBar() {
     if (!isTauriRuntime()) return;
-    if (document.getElementById('ytmg-desktop-quickbar')) return;
     if (!document.body) return;
 
-    const bar = document.createElement('div');
-    bar.id = 'ytmg-desktop-quickbar';
-    const items = [
-      { label: 'Lyrics', cmd: 'toggle_sidebar', title: 'Toggle Lyrics Sidebar (Ctrl+L)' },
-      { label: 'Full', cmd: 'toggle_fullscreen', title: 'Full-Screen Lyrics (Ctrl+Shift+F)' },
-      { label: 'HUD', cmd: 'toggle_hud', title: 'Floating HUD (Ctrl+H)' },
-      { label: 'Mini', cmd: 'toggle_mini', title: 'Mini Player (Ctrl+M)' },
-      { label: '⌘K', cmd: 'toggle_palette', title: 'Command Palette (Ctrl+K)' },
-      { label: '⚙', cmd: 'open_settings', title: 'Settings (Ctrl+,)' },
-    ];
-    for (const item of items) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ytmg-qb-btn';
-      btn.textContent = item.label;
-      btn.title = item.title;
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        invokeTauriCommand(item.cmd);
-      });
-      bar.appendChild(btn);
+    const rightContent = isYtm
+      ? document.querySelector('ytmusic-nav-bar #right-content')
+      : null;
+
+    let bar = document.getElementById('ytmg-desktop-quickbar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ytmg-desktop-quickbar';
+      const items = [
+        { label: 'Lyrics', cmd: 'toggle_sidebar', title: 'Toggle Lyrics Sidebar (Ctrl+L)' },
+        { label: 'Full', cmd: 'toggle_fullscreen', title: 'Full-Screen Lyrics (Ctrl+Shift+F)' },
+        { label: 'HUD', cmd: 'toggle_hud', title: 'Floating HUD (Ctrl+H)' },
+        { label: 'Mini', cmd: 'toggle_mini', title: 'Mini Player (Ctrl+M)' },
+        { label: '⌘K', cmd: 'toggle_palette', title: 'Command Palette (Ctrl+K)' },
+        { label: '⚙', cmd: 'open_settings', title: 'Settings (Ctrl+,)' },
+      ];
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ytmg-qb-btn';
+        btn.textContent = item.label;
+        btn.title = item.title;
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          invokeTauriCommand(item.cmd);
+        });
+        bar.appendChild(btn);
+      }
     }
-    document.body.appendChild(bar);
+
+    if (rightContent) {
+      if (bar.parentElement !== rightContent) {
+        rightContent.insertBefore(bar, rightContent.firstChild);
+      }
+    } else if (!isYtm && !bar.parentElement) {
+      document.body.appendChild(bar);
+    }
   }
 
   if (isTauriRuntime() && !window.__ytmgDesktopShortcutsBound) {

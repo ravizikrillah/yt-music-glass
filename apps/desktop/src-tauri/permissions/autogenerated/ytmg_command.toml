@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ytmg-command"
+description = "Enables the ytmg_command command without any pre-configured scope."
+commands.allow = ["ytmg_command"]
+
+[[permission]]
+identifier = "deny-ytmg-command"
+description = "Denies the ytmg_command command without any pre-configured scope."
+commands.deny = ["ytmg_command"]
