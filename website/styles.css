@@ -1974,3 +1974,307 @@ kbd {
     scroll-behavior: auto;
   }
 }
+
+
+/* =====================================================================
+   LIQUID GLASS 2.0 INTERACTIVE LAB & APPLE SILICON INSTALL BANNER (v1.3.0)
+   ===================================================================== */
+.glass2-stage-preview {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #07070c;
+  overflow: hidden;
+  padding: 14px 16px 18px;
+  margin-bottom: 12px;
+  transition: background 0.35s ease, border-color 0.35s ease;
+}
+
+.glass2-mesh-layer {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(var(--accent-rgb), 0.34), transparent 52%),
+    radial-gradient(circle at 78% 72%, rgba(132, 84, 246, 0.28), transparent 54%),
+    radial-gradient(circle at 66% 18%, rgba(255, 134, 92, 0.20), transparent 48%);
+  filter: blur(26px);
+  animation: g2MeshDrift 14s ease-in-out infinite alternate;
+  transition: opacity 0.35s ease;
+}
+
+@keyframes g2MeshDrift {
+  0% { transform: translate3d(-4%, -2%, 0) scale(1); }
+  100% { transform: translate3d(4%, 3%, 0) scale(1.08); }
+}
+
+.glass2-lab[data-preview-preset="oled-black"] .glass2-stage-preview {
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.glass2-lab[data-preview-preset="oled-black"] .glass2-mesh-layer {
+  opacity: 0.36;
+}
+
+.glass2-lab[data-preview-preset="liquid-aurora"] .glass2-stage-preview {
+  background: #090817;
+  border-color: rgba(var(--accent-rgb), 0.42);
+}
+
+.glass2-lab[data-preview-preset="liquid-aurora"] .glass2-mesh-layer {
+  opacity: 1;
+  filter: blur(22px) saturate(1.45);
+}
+
+.glass2-lab[data-preview-preset="midnight-slate"] .glass2-stage-preview {
+  background: #0c101d;
+  border-color: rgba(185, 205, 255, 0.22);
+}
+
+.glass2-lab[data-preview-preset="midnight-slate"] .glass2-mesh-layer {
+  opacity: 0.72;
+}
+
+.glass2-stage-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.glass2-stage-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(12, 12, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.g2-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.g2-tab.active {
+  background: rgba(var(--accent-rgb), 0.24);
+  color: #fff;
+}
+
+.g2-meta {
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+
+.glass2-stage-body {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  min-height: 156px;
+}
+
+.g2-art-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.g2-art-card {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: 18px;
+  background: rgba(18, 18, 28, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+  transition: border-radius 0.35s ease, transform 0.35s ease;
+  overflow: hidden;
+}
+
+.g2-vinyl-grooves {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 6px);
+}
+
+.g2-art-core img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  transition: border-radius 0.35s ease, width 0.35s ease, height 0.35s ease;
+}
+
+.g2-track-copy strong {
+  display: block;
+  font-size: 12.5px;
+  color: #fff;
+}
+
+.g2-track-copy span {
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+
+.g2-lyrics-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.g2-line {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.g2-line.dim {
+  color: rgba(255, 255, 255, 0.36);
+}
+
+.g2-line.active {
+  font-size: 16.5px;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.55);
+}
+
+/* Stage Mode: Centered Lyrics */
+.glass2-lab[data-preview-stage="centered"] .glass2-stage-body {
+  grid-template-columns: 1fr;
+  text-align: center;
+}
+
+.glass2-lab[data-preview-stage="centered"] .g2-art-col {
+  display: none;
+}
+
+/* Stage Mode: Ambient Vinyl Focus */
+.glass2-lab[data-preview-stage="vinyl"] .glass2-stage-body {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.glass2-lab[data-preview-stage="vinyl"] .g2-art-card {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #18181c 28%, #070709 100%);
+  animation: g2VinylSpin 10s linear infinite;
+}
+
+.glass2-lab[data-preview-stage="vinyl"] .g2-vinyl-grooves {
+  display: block;
+}
+
+.glass2-lab[data-preview-stage="vinyl"] .g2-art-core img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.glass2-lab[data-preview-stage="vinyl"] .g2-line.dim {
+  display: none;
+}
+
+.glass2-lab[data-preview-stage="vinyl"] .g2-line.active {
+  font-size: 13.5px;
+  opacity: 0.88;
+}
+
+@keyframes g2VinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Apple Silicon Single-Platform Download Banner */
+.apple-silicon-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 60% 100% at 0% 50%, rgba(var(--accent-rgb), 0.14), transparent 70%),
+    var(--bg-surface);
+  border: 1px solid rgba(var(--accent-rgb), 0.32);
+}
+
+.as-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-glow);
+  margin-bottom: 6px;
+}
+
+.as-copy h3 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.as-copy p {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.as-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.as-size {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 680px) {
+  .glass2-stage-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .as-actions {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass2-mesh-layer,
+  .glass2-lab[data-preview-stage="vinyl"] .g2-art-card {
+    animation: none !important;
+  }
+}

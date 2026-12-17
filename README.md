@@ -1,93 +1,83 @@
 <div align="center">
 
-<img src="packages/shared/resources/AppIcon.png" width="124" height="124" alt="YT Music Glass App Icon" />
+<img src="Resources/AppIcon.png" width="124" height="124" alt="YT Music Glass App Icon" />
 
 # YT Music Glass
 
-**A lightweight cross-platform desktop client for YouTube Music & YouTube.**  
-Obsidian Liquid Glass interface · Synced 60fps karaoke lyrics · Auto-Romaji · Smart Translate · Offline Lyrics Vault · Zero Electron.
+**A lightweight native Swift & Metal client for YouTube Music & YouTube on Apple Silicon Macs.**  
+Liquid Glass 2.0 · Native Metal Fluid Album-Art Mesh · 5 Theme Presets · 3-Mode Stage · Web Zen Mode · Built-In Ad Blocker · Synced 60fps Karaoke · Zero Electron.
 
 <p>
   <a href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
     <img src="https://img.shields.io/github/v/release/ravizikrillah/yt-music-glass?style=flat-square&color=E11D48&label=Release" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/macOS-13%2B%20(arm64%20%7C%20x86__64)-18181B?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+ Silicon and Intel" />
-  <img src="https://img.shields.io/badge/Windows%20%26%20Linux-Tauri%20v2-2563EB?style=flat-square" alt="Windows and Linux Tauri v2" />
+  <img src="https://img.shields.io/badge/macOS-14.0%2B%20Apple%20Silicon%20(M1%E2%80%93M4)-18181B?style=flat-square&logo=apple&logoColor=white" alt="macOS 14.0+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Pure%20Swift%20%2B%20Metal-Zero%20Electron-2563EB?style=flat-square&logo=swift&logoColor=white" alt="Pure Swift and Metal" />
   <a href="https://yt-music-glass.vercel.app">
     <img src="https://img.shields.io/badge/Website-yt--music--glass.vercel.app-111827?style=flat-square&logo=vercel&logoColor=white" alt="Website" />
   </a>
 </p>
 
-**[Download Latest Release](https://github.com/ravizikrillah/yt-music-glass/releases/latest)** · **[Website](https://yt-music-glass.vercel.app)** · **[Monorepo Architecture](#monorepo-architecture)** · **[Build & Install](#installation)**
+**[Download Apple Silicon DMG](https://github.com/ravizikrillah/yt-music-glass/releases/latest)** · **[Website](https://yt-music-glass.vercel.app)** · **[Highlights](#highlights)** · **[Build & Install](#installation)**
 
 </div>
-
----
-
-## Monorepo Architecture
-
-YT Music Glass uses a **Hybrid Multi-Engine** desktop architecture so every OS stays lightweight and native while sharing web styling, playback bridges, and core test contracts:
-
-| Directory | Platform | Stack | Artifacts |
-| :--- | :--- | :--- | :--- |
-| [`apps/macos/`](apps/macos) | macOS 13.0+ (`arm64` & `x86_64`) | Pure Swift (`AppKit`, `SwiftUI`, `WKWebView`, `MediaPlayer`) | `YT-Music-Glass-macOS-arm64.dmg`, `YT-Music-Glass-macOS-x86_64.dmg` |
-| [`apps/desktop/`](apps/desktop) | Windows 10/11 & Linux | Tauri v2 (`Rust` + `WebView2` / `WebKitGTK` + `whatlang`) | `.exe` (NSIS), `.zip` (Portable), `.AppImage`, `.deb` |
-| [`packages/shared/`](packages/shared) | All desktop platforms | Shared CSS/JS web bridge (`web/`), Swift Core (`swift-core/`), AppIcon/Fonts (`resources/`), JSON vectors (`test-vectors/`) | Single source of truth |
-| [`website/`](website) | Web Landing Page | Static HTML/CSS/JS with OS/arch auto-detect & All Desktop Platforms download matrix | Deployed to Vercel (`Root Directory: website`) |
 
 ---
 
 ## Preview
 
 <p align="center">
-  <img src="docs/screenshot-main.png" width="100%" alt="YT Music Glass running with adaptive album-art gold theme, player bar, synced lyrics sidebar, and live lyrics" />
+  <img src="docs/screenshot-main.png" width="100%" alt="YT Music Glass running on Apple Silicon Mac with Liquid Glass theme, floating player bar, and synced karaoke lyrics" />
 </p>
 
 ---
 
-## Platform Capabilities
+## Highlights
 
-### Shared Core Capabilities (macOS, Windows & Linux)
-- **Obsidian Liquid Glass UI & Bridge (`packages/shared/web/`):** Unified CSS theme + JS playback/offline-discovery bridge (`emitToNative` supporting `WKWebView` and Tauri IPC).
-- **Synced Word-Flow Lyrics & Tap-to-Sync:** LRCLIB search + Enhanced LRC word timing, click-to-seek, per-track sync offsets, and interactive Tap-to-Sync LRC recording.
-- **Offline Karaoke Vault:** Resilient 3-tier offline matching (`trackKey` → `videoId` → normalized `artist + title`).
-- **Auto-Romanization & Smart Translation:**
-  - **macOS:** 100% offline Korean, Japanese Kanji/Kana (`CFStringTokenizer`), Mandarin Pinyin, and multi-script transliteration + `NLLanguageRecognizer`.
-  - **Windows & Linux:** Embedded algorithmic Hangul/Kana/Cyrillic/Greek romanizer + `whatlang`/script language detection + **on-demand downloadable Kanji dictionary** cached locally for offline playback.
-- **Uniform GitHub Releases Auto-Updater:** Checks `releases/latest` directly against GitHub Releases across every desktop OS.
+### Visual & Liquid Glass 2.0 (Apple Silicon + Metal)
+- **Native Metal Fluid Album-Art Mesh:** Extracts a 4–5 color palette and high-resolution `800×800` Retina cover art per track, rendering an organic liquid GPU shader with ultra-fine anti-banding film grain across Full-Screen Stage (`⇧⌘F`), Lyrics Sidebar (`⇧⌘S`), and Mini Player (`⇧⌘P`). Automatically slows when paused/hidden and respects macOS Reduce Motion.
+- **5 Curated Theme Presets & Accent Mode:** Switch instantly between **Obsidian Glass**, **OLED True Black**, **Liquid Aurora**, **Midnight Slate**, and **Original YTM** across every surface (titlebar, toolbar, web player, sidebar, stage, mini player, HUD, settings) — plus choose **Dynamic Album Art** or **6 curated fixed accent colors**, and **Fluid Mesh (`Vivid` / `Subtle` / `Off`)**.
+- **3-Mode Immersive Stage (`⇧⌘F`):** Switch between **Split Artwork + Lyrics** (default, Apple Music style), **Centered Lyrics**, and **Ambient Cover Focus** (elevated Retina artwork with a 1-click spinning **Vinyl Disc** toggle) via the top pill switcher or `⌘1` / `⌘2` / `⌘3`, with smart auto-fallback on instrumental/no-lyrics tracks.
+- **Web Zen Mode (`⌥⌘Z`):** Strips YouTube Music's left navigation sidebar and distraction chips for a clean full-width browsing and listening workspace while keeping Search, the Floating Glass Player Bar, and the native macOS Toolbar 1 click away.
 
-### OS-Specific Enhancements
-- **macOS (`arm64` & `x86_64`, macOS 13.0+):** `0%–85%` click-through `NSPanel` HUD across Spaces/Fullscreen, Menu Bar Live Lyrics, Apple Music-style Mini Player, `⌘K` Command Palette, `SMAppService` Launch at Login, and 1-click `.dmg` self-updater.
-- **Windows & Linux (`Tauri v2`):** Click-through transparent Floating HUD, Mini Player, System Tray playback controls, and optional **Screen-Edge Mini Lyric Pill** (replacing macOS Menu Bar live lyrics).
+### Playback, Lyrics & Native macOS Pro
+- **Built-In Ad Blocker:** Strips YouTube Music ad payloads and telemetry at document start, backed by an instant runtime mute/skip safety net.
+- **60fps Word-Flow Karaoke & Tap-to-Sync:** LRCLIB search + Enhanced LRC word timing, click-to-seek, per-track sync offsets, version switcher, and interactive Tap-to-Sync LRC recording.
+- **100% Offline Auto-Romaji & Smart Translate:** Built-in offline Korean, Japanese Kanji/Kana (`CFStringTokenizer`), Mandarin Pinyin, and multi-script transliteration + `NLLanguageRecognizer` same-language auto-skip.
+- **Offline Karaoke Vault:** 3-tier offline matching (`trackKey` → `videoId` → normalized `artist + title`) automatically synced with YouTube Music Downloads.
+- **Deep macOS Integration:** `0%–85%` click-through Floating HUD (`⇧⌘L`), Menu Bar Live Lyrics (`⇧⌘B`), Floating Mini Player (`⇧⌘P`), `⌘K` Command Palette, Dock Album Artwork, silent Now Playing banners, Control Center / AirPods media keys, `SMAppService` Launch at Login, and 1-click `.dmg` self-updater.
+
+---
+
+## Project Layout
+
+| Path | Role |
+| :--- | :--- |
+| [`Sources/`](Sources) | Pure Swift (`AppKit`, `SwiftUI`, `Metal`, `MetalKit`, `WKWebView`, `MediaPlayer`, `NaturalLanguage`) |
+| [`Resources/`](Resources) | App icon, bundled `Roboto` fonts, and `Web/` (`theme-glass.css`, `theme-installer.js`, `bridge.js`) |
+| [`scripts/`](scripts) | `build.sh`, `dmg.sh`, `test.sh`, `verify-web.mjs`, `generate_icons.py` |
+| [`website/`](website) | Static landing page deployed on Vercel (`Root Directory: website`) |
 
 ---
 
 ## Installation
 
-### Prebuilt Downloads
-Download directly from [GitHub Releases](https://github.com/ravizikrillah/yt-music-glass/releases/latest) or via [yt-music-glass.vercel.app](https://yt-music-glass.vercel.app) (auto-detects your OS & CPU architecture):
+### Prebuilt Download (macOS 14.0+ Apple Silicon, M1–M4)
+Download **`YT-Music-Glass-macOS-arm64.dmg`** from [GitHub Releases](https://github.com/ravizikrillah/yt-music-glass/releases/latest) or [yt-music-glass.vercel.app](https://yt-music-glass.vercel.app):
 
-- **macOS Apple Silicon (M1–M4):** `YT-Music-Glass-macOS-arm64.dmg`
-- **macOS Intel:** `YT-Music-Glass-macOS-x86_64.dmg`
-  > First-launch Gatekeeper note for unsigned macOS builds: `xattr -cr "/Applications/YT Music Glass.app"`
-- **Windows:** `YT-Music-Glass-Windows-x64-Setup.exe` or `YT-Music-Glass-Windows-x64-Portable.zip`
-- **Linux:** `YT-Music-Glass-Linux-x86_64.AppImage` or `YT-Music-Glass-Linux-amd64.deb`
+1. Drag **YT Music Glass.app** into **Applications**.
+2. On first launch (unsigned indie build), right-click **YT Music Glass.app** → **Open**, or run:
+   ```bash
+   xattr -cr "/Applications/YT Music Glass.app"
+   ```
 
-### Build From Source
-
-#### macOS (Apple Silicon & Intel, macOS 13.0+)
+### Build From Source (Apple Silicon Mac, Xcode Command Line Tools)
 ```bash
-make test       # Verify shared web assets + run Swift core unit tests
-make build-all  # Compile both arm64 and x86_64 .app bundles
-make dmg-all    # Package both arm64.dmg and x86_64.dmg
-```
-
-#### Windows & Linux (`apps/desktop/`, requires Node 20+ & Rust/Cargo)
-```bash
-cd apps/desktop
-npm install
-cargo test --manifest-path src-tauri/Cargo.toml
-npm run tauri build
+make test     # Verify web assets + run Swift core unit tests
+make build    # Compile dist/YT Music Glass.app (arm64-apple-macos14.0)
+make run      # Build and launch immediately
+make install  # Build and install into /Applications
+make dmg      # Package dist/YT-Music-Glass-macOS-arm64.dmg
 ```
 
 ---

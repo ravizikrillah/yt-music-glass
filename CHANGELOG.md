@@ -3,6 +3,23 @@
 All notable changes to **YT Music Glass** are documented in this file.
 GitHub Releases automatically reads the matching `## [X.Y.Z]` section via [`.github/scripts/release-notes.mjs`](.github/scripts/release-notes.mjs) whenever a `v*` tag is pushed.
 
+## [1.3.0] - 2026-12-16
+
+Visual & Liquid Glass 2.0 release focused exclusively on **macOS 14.0+ Apple Silicon (M1–M4)** — pure Swift & Metal with zero Electron bloat.
+
+### Highlights
+- **Native Metal Fluid Album-Art Mesh:** Upgraded artwork extraction to crisp `800×800` Retina covers with 4-color multi-swatch clustering and a custom runtime-compiled Apple Silicon Metal fragment shader with organic liquid currents and ultra-fine anti-banding film grain across Full-Screen Stage (`⇧⌘F`), Lyrics Sidebar (`⇧⌘S`), and Mini Player (`⇧⌘P`), with automatic pause/occlusion throttling, Reduce Motion support, and `Vivid` / `Subtle` / `Off` intensity control
+- **5 Curated Theme Presets & Accent Mode:** Added visual Theme Preset switching across **Obsidian Glass**, **OLED True Black**, **Liquid Aurora**, **Midnight Slate**, and **Original YTM** synchronized across Titlebar, Toolbar, Web YTM, Sidebar, Stage, Mini Player, HUD, and Settings (`⌘,`), plus **Dynamic Album Art** vs 6 curated fixed accent colors (`⇧⌘T` / `⌘K` / Menu Bar)
+- **3-Mode Immersive Stage (`⇧⌘F`) & Smart Fallback:** Upgraded Full-Screen Stage with **Split Artwork + Lyrics** (new default, responsive on narrow windows), **Centered Lyrics**, and **Ambient Cover Focus** (elevated Retina cover + 1-click spinning **Vinyl Disc** toggle + subtle active lyric line) switchable via the top pill or `⌘1` / `⌘2` / `⌘3`, plus smart auto-fallback to elevated cover art when tracks are instrumental or lack lyrics
+- **Web Zen Mode (`⌥⌘Z`):** Strips YouTube Music's left navigation sidebar and Home distraction chips for a clean full-width browsing and listening workspace while keeping Search, the Floating Glass Player Bar, and the native macOS Toolbar 1 click away
+- **Lean Apple Silicon Repository & Landing Page:** Flattened the codebase back to a pure `macOS 14.0+` Apple Silicon (`arm64`) architecture (`Sources/`, `Resources/`, `scripts/`, `website/`), removed Intel/Windows/Linux/Tauri targets and CI overhead, and updated the landing page with an interactive Liquid Glass 2.0 preview
+
+### Install
+1. Download `YT-Music-Glass-macOS-arm64.dmg` below (Apple Silicon M1–M4, macOS 14.0+ Sonoma or later) and drag **YT Music Glass.app** into **Applications**.
+2. On first launch, right-click **YT Music Glass.app** → **Open** (or run `xattr -cr "/Applications/YT Music Glass.app"`).
+
+**Full Changelog**: https://github.com/ravizikrillah/yt-music-glass/compare/v1.2.1...v1.3.0
+
 ## [1.2.1] - 2026-12-03
 
 Ad-blocking & Windows/Linux desktop parity update for **macOS (Apple Silicon & Intel, 13.0+)**, **Windows**, and **Linux**.

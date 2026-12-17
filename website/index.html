@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>YT Music Glass: Lightweight YouTube Music Client for macOS, Windows &amp; Linux</title>
-  <meta name="description" content="Download YT Music Glass for macOS (Apple Silicon &amp; Intel), Windows, and Linux. Zero Electron bloat, Obsidian Liquid Glass UI, 60fps synced karaoke lyrics, offline Auto-Romaji, Smart Translate, Floating HUD, and Offline Vault.">
-  <meta name="keywords" content="YouTube Music macOS Intel Apple Silicon, YouTube Music Windows Linux Tauri, Romaji karaoke lyrics desktop, YT Music Glass">
+  <title>YT Music Glass: Native Swift &amp; Metal YouTube Music Client for Apple Silicon Macs</title>
+  <meta name="description" content="Download YT Music Glass for Apple Silicon Macs (M1–M4, macOS 14.0+). Pure Swift &amp; Metal with zero Electron bloat: Fluid Album-Art Mesh shader, 5 Theme Presets, 3-Mode Stage, Web Zen Mode, Built-In Ad Blocker, 60fps karaoke lyrics, offline Auto-Romaji, Smart Translate &amp; Offline Vault.">
+  <meta name="keywords" content="YouTube Music macOS Apple Silicon M1 M2 M3 M4, native Swift Metal YouTube Music client, karaoke lyrics Romaji Mac, YT Music Glass">
   <meta name="author" content="Ravi Bangkit Nur Zikrillah">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#050507">
@@ -17,8 +17,8 @@
   <!-- Open Graph / Social Sharing -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://yt-music-glass.vercel.app/">
-  <meta property="og:title" content="YT Music Glass: Native YouTube Music Client for macOS">
-  <meta property="og:description" content="A 2.9 MB pure Swift YouTube Music client for MacBook. Obsidian Liquid Glass UI, Spotify-style player bar, synced karaoke lyrics, offline Auto-Romaji, Smart Translate, and Offline Vault.">
+  <meta property="og:title" content="YT Music Glass: Native Swift &amp; Metal YouTube Music Client for Apple Silicon">
+  <meta property="og:description" content="Pure Swift &amp; Metal YouTube Music client for M1–M4 Macs (~3.5 MB DMG). Metal Fluid Mesh, 5 Theme Presets, 3-Mode Stage, Web Zen Mode, Ad Blocker, 60fps Karaoke, Auto-Romaji &amp; Offline Vault.">
   <meta property="og:image" content="https://yt-music-glass.vercel.app/assets/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -26,8 +26,8 @@
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="YT Music Glass: Native YouTube Music Client for macOS">
-  <meta name="twitter:description" content="Download the 2.9 MB native Swift DMG for macOS. Zero Electron, synced lyrics, Auto-Romaji, Smart Translate, Mini Player & Offline Vault.">
+  <meta name="twitter:title" content="YT Music Glass: Native Swift &amp; Metal Client for Apple Silicon">
+  <meta name="twitter:description" content="Download the ~3.5 MB pure Swift &amp; Metal DMG for Apple Silicon Macs. Zero Electron, Metal Fluid Mesh, 5 Theme Presets, 3-Mode Stage, Web Zen Mode, Ad Blocker &amp; 60fps Karaoke.">
   <meta name="twitter:image" content="https://yt-music-glass.vercel.app/assets/og-image.png">
 
   <!-- Typography -->
@@ -43,14 +43,14 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "YT Music Glass",
-    "operatingSystem": "macOS 13.0+ (Apple Silicon & Intel), Windows 10/11, Linux",
+    "operatingSystem": "macOS 14.0+ (Apple Silicon M1–M4)",
     "applicationCategory": "MultimediaApplication",
-    "softwareVersion": "1.2.1",
-    "fileSize": "2.9MB",
+    "softwareVersion": "1.3.0",
+    "fileSize": "3.5MB",
     "url": "https://yt-music-glass.vercel.app/",
     "downloadUrl": "https://github.com/ravizikrillah/yt-music-glass/releases/latest",
     "image": "https://yt-music-glass.vercel.app/assets/og-image.png",
-    "description": "Lightweight standalone native Swift macOS desktop client for YouTube Music and YouTube featuring synced karaoke lyrics, offline Auto-Romaji, Smart Translate, Floating Mini Player, Menu Bar lyrics, and Offline Lyrics Vault.",
+    "description": "Lightweight standalone native Swift & Metal macOS Apple Silicon client for YouTube Music and YouTube featuring Liquid Glass 2.0, Metal Fluid Album-Art Mesh, 5 Theme Presets, 3-Mode Stage, Web Zen Mode, Built-In Ad Blocker, 60fps synced karaoke lyrics, offline Auto-Romaji, Smart Translate, and Offline Lyrics Vault.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -73,7 +73,7 @@
         "name": "Does YT Music Glass use Electron?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. YT Music Glass is written in 100% pure Swift, SwiftUI, AppKit, and WKWebView. The complete macOS DMG installer is around 2.9 MB instead of 180+ MB like Electron wrappers."
+          "text": "No. YT Music Glass is written in 100% pure Swift, SwiftUI, AppKit, Metal, and WKWebView exclusively for Apple Silicon Macs (M1–M4, macOS 14.0+). The complete DMG installer is around 3.5 MB instead of 180+ MB like Electron wrappers."
         }
       },
       {
@@ -149,14 +149,14 @@
       <div class="hero-copy">
         <div class="version-line" id="release-status-bar" data-release-state="loading" aria-live="polite">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <span id="release-meta">Checking GitHub Releases... · macOS 13+ (Silicon &amp; Intel) · Windows · Linux</span>
+          <span id="release-meta">Checking GitHub Releases... · macOS 14.0+ Apple Silicon (M1–M4)</span>
           <button type="button" class="retry-release-btn" id="retry-release-btn" hidden>Retry</button>
         </div>
 
-        <h1>YouTube Music for Every Desktop.</h1>
+        <h1>YouTube Music, sculpted for Apple Silicon.</h1>
 
         <p class="lead">
-          No Electron bloat, no browser tabs. YT Music Glass pairs a ~3.5 MB pure Swift app for Apple Silicon &amp; Intel Macs with a lightweight Tauri v2 desktop client for Windows &amp; Linux—complete with 60fps karaoke lyrics, Auto-Romaji, Smart Translate, and an Offline Vault.
+          Zero Electron bloat, zero browser tabs. Built purely in Swift &amp; Metal for M1–M4 Macs—featuring a native Metal Fluid Album-Art Mesh, 5 curated Theme Presets, 3-Mode Stage (Split, Lyrics &amp; Vinyl), Web Zen Mode, built-in ad blocker, and 60fps synced karaoke lyrics.
         </p>
 
         <div class="hero-actions">
@@ -166,14 +166,14 @@
               <polyline points="7 10 12 15 17 10"/>
               <line x1="12" y1="15" x2="12" y2="3"/>
             </svg>
-            <span id="download-btn-label">Download Latest Release</span>
+            <span id="download-btn-label">Download Apple Silicon DMG</span>
           </a>
 
-          <a class="btn-secondary" href="#install">
-            <span>All Desktop Platforms (Mac, Win, Linux)</span>
+          <a class="btn-secondary" href="#features">
+            <span>Explore Liquid Glass 2.0</span>
           </a>
         </div>
-        <p class="detected-hint" id="detected-platform-hint">Detecting your OS &amp; architecture automatically...</p>
+        <p class="detected-hint" id="detected-platform-hint">Built exclusively for Apple Silicon Macs (M1–M4 · macOS 14.0+ Sonoma or later).</p>
 
         <!-- Interactive Track & Adaptive Theme Selector -->
         <div class="live-deck-controls" aria-label="Interactive live demo track switcher">
@@ -356,20 +356,20 @@
 
       <div class="stats-strip">
         <div class="stat-item">
-          <span class="stat-value mono">2.9 MB</span>
-          <span class="stat-label">Complete macOS DMG installer vs. 180+ MB Electron wrappers</span>
+          <span class="stat-value mono">~3.5 MB</span>
+          <span class="stat-label">Pure Apple Silicon DMG vs. 180+ MB Electron wrappers</span>
         </div>
         <div class="stat-item">
-          <span class="stat-value mono">100% Swift</span>
-          <span class="stat-label">Native AppKit, SwiftUI, CoreText &amp; WKWebView with zero Node.js</span>
+          <span class="stat-value mono">Swift + Metal</span>
+          <span class="stat-label">Native AppKit, SwiftUI, Metal GPU Fluid Mesh &amp; WKWebView</span>
         </div>
         <div class="stat-item">
-          <span class="stat-value mono">0 ms Network</span>
-          <span class="stat-label">On-device Korean, Japanese &amp; Mandarin Romanization + Offline Vault</span>
+          <span class="stat-value mono">0 Ads · 0 ms</span>
+          <span class="stat-label">Built-in Ad Blocker + 100% offline Auto-Romaji &amp; Lyrics Vault</span>
         </div>
         <div class="stat-item">
-          <span class="stat-value mono">Auto-Update</span>
-          <span class="stat-label">One-click DMG updates pulled directly from GitHub Releases</span>
+          <span class="stat-value mono">1-Click Update</span>
+          <span class="stat-label">Silent atomic DMG self-updater &amp; relaunch from GitHub Releases</span>
         </div>
       </div>
     </section>
@@ -550,9 +550,70 @@
     <!-- INTERACTIVE ENGINEERING LAB & FEATURES -->
     <section id="features" class="features shell">
       <div class="section-head">
-        <h2>Crafted for how you actually listen on MacBook.</h2>
-        <p>Every surface integrates directly with macOS AppKit and CoreText, from live lyrics in your top Menu Bar to offline script romanization.</p>
+        <h2>Liquid Glass 2.0, engineered for M-Series Macs.</h2>
+        <p>Every surface taps directly into Apple Silicon Metal GPU, AppKit, and CoreText—from fluid album-art shaders and 5 curated Theme Presets to distraction-free Web Zen Mode.</p>
       </div>
+
+      <!-- Row 0 (NEW v1.3.0): Interactive Liquid Glass 2.0 Theme Presets & 3-Mode Stage Lab -->
+      <article class="feature-row reverse reveal-on-scroll">
+        <div class="feature-text">
+          <h3>Native Metal Fluid Mesh, 5 Theme Presets &amp; 3-Mode Stage</h3>
+          <p>
+            Each song extracts a 4-color palette and upgrades cover artwork to crisp <code>800×800</code> Retina resolution, driving a custom runtime Metal fragment shader with silky liquid currents and anti-banding film grain across your Full-Screen Stage, Lyrics Sidebar, and Mini Player.
+          </p>
+          <p>
+            Switch effortlessly between <strong>Obsidian Glass</strong>, <strong>OLED True Black</strong>, <strong>Liquid Aurora</strong>, <strong>Midnight Slate</strong>, and <strong>Original YTM</strong>—or jump between <strong>Split Artwork + Lyrics</strong> (<code>⌘1</code>), <strong>Centered Lyrics</strong> (<code>⌘2</code>), and <strong>Ambient Cover / Spinning Vinyl</strong> (<code>⌘3</code>), plus <strong>Web Zen Mode</strong> (<code>⌥⌘Z</code>).
+          </p>
+        </div>
+
+        <div class="feature-panel glass2-lab" id="glass2-lab" data-preview-preset="obsidian-glass" data-preview-stage="split">
+          <div class="lab-toolbar">
+            <span class="mono lab-badge">LIQUID GLASS 2.0 · LIVE PREVIEW</span>
+            <div class="lab-script-tabs" role="group" aria-label="Switch Theme Preset preview">
+              <button type="button" class="lab-tab active" data-preset="obsidian-glass">Obsidian</button>
+              <button type="button" class="lab-tab" data-preset="oled-black">OLED Black</button>
+              <button type="button" class="lab-tab" data-preset="liquid-aurora">Aurora</button>
+              <button type="button" class="lab-tab" data-preset="midnight-slate">Midnight</button>
+            </div>
+          </div>
+
+          <div class="glass2-stage-preview" id="glass2-stage-preview">
+            <div class="glass2-mesh-layer" aria-hidden="true"></div>
+            <div class="glass2-stage-top">
+              <div class="glass2-stage-tabs" role="group" aria-label="Switch Stage Mode preview">
+                <button type="button" class="g2-tab active" data-stage="split">Split (⌘1)</button>
+                <button type="button" class="g2-tab" data-stage="centered">Lyrics (⌘2)</button>
+                <button type="button" class="g2-tab" data-stage="vinyl">Ambient Vinyl (⌘3)</button>
+              </div>
+              <span class="mono g2-meta" id="glass2-preset-readout">Obsidian Glass · Metal Vivid</span>
+            </div>
+
+            <div class="glass2-stage-body" id="glass2-stage-body">
+              <div class="g2-art-col">
+                <div class="g2-art-card" id="glass2-art-card">
+                  <div class="g2-vinyl-grooves" aria-hidden="true"></div>
+                  <div class="g2-art-core">
+                    <img src="/assets/app-icon.png" alt="" width="76" height="76">
+                  </div>
+                </div>
+                <div class="g2-track-copy">
+                  <strong>The Chase</strong>
+                  <span>Hearts2Hearts · 800px Retina</span>
+                </div>
+              </div>
+              <div class="g2-lyrics-col">
+                <span class="g2-line dim">Hop, nae moheomui cheotgeoreumeul didyeo</span>
+                <span class="g2-line active">ontong susukkekki nan deo algo sipeo</span>
+                <span class="g2-line dim">Sparkle, sparkle, mwongareul bon geot gata</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="fp-footnote" id="glass2-footnote">
+            Apple Silicon Metal shader slows automatically on pause, sleeps when hidden, and respects Reduce Motion.
+          </div>
+        </div>
+      </article>
 
       <!-- Row 1: Interactive Multi-Script Romaji & Smart Translate Lab -->
       <article class="feature-row reveal-on-scroll">
@@ -655,74 +716,47 @@
             <span class="vp-node active">Pinned Disk Vault ✓</span>
           </div>
           <div class="sc-row"><span>Quick Command Palette &amp; Song Search</span><kbd>⌘K</kbd></div>
-          <div class="sc-row"><span>Docked Lyrics Sidebar</span><kbd>⇧⌘S</kbd></div>
-          <div class="sc-row"><span>Transparent Floating Lyrics HUD</span><kbd>⇧⌘L</kbd></div>
-          <div class="sc-row"><span>Apple Music Style Mini Player</span><kbd>⇧⌘P</kbd></div>
-          <div class="sc-row"><span>Menu Bar Live Lyrics</span><kbd>⇧⌘B</kbd></div>
-          <div class="sc-row"><span>Save Track Lyrics to Offline Vault</span><kbd>⇧⌘D</kbd></div>
+          <div class="sc-row"><span>3-Mode Full-Screen Stage (⌘1 / ⌘2 / ⌘3)</span><kbd>⇧⌘F</kbd></div>
+          <div class="sc-row"><span>Web Zen Mode (Hide YTM Sidebar)</span><kbd>⌥⌘Z</kbd></div>
+          <div class="sc-row"><span>Cycle Theme Presets</span><kbd>⇧⌘T</kbd></div>
+          <div class="sc-row"><span>Docked Lyrics Sidebar &amp; Floating HUD</span><kbd>⇧⌘S / ⇧⌘L</kbd></div>
+          <div class="sc-row"><span>Apple Music Mini Player &amp; Offline Pin</span><kbd>⇧⌘P / ⇧⌘D</kbd></div>
         </div>
       </article>
     </section>
 
-    <!-- INSTALL GUIDE & ALL PLATFORMS -->
+    <!-- INSTALL GUIDE (APPLE SILICON MACOS 14.0+) -->
     <section id="install" class="install shell reveal-on-scroll">
       <div class="section-head">
-        <h2>Download for All Desktop Platforms</h2>
-        <p>Dedicated pure Swift builds for Apple Silicon &amp; Intel Macs and lightweight Tauri v2 builds for Windows &amp; Linux.</p>
+        <h2>Download for Apple Silicon Macs</h2>
+        <p>Focused exclusively on macOS 14.0+ (Sonoma or later) on Apple Silicon M1–M4 for maximum Metal performance and zero multi-platform bloat.</p>
       </div>
 
-      <div class="platform-matrix">
-        <article class="platform-card">
-          <h3>macOS (Pure Swift · 13.0+)</h3>
-          <p>Separate native DMGs for Apple Silicon (M1–M4) and Intel Macs with Menu Bar live lyrics, click-through HUD, and native MediaPlayer.</p>
-          <div class="platform-links">
-            <a class="plat-btn" data-asset-key="mac-arm64" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>Apple Silicon (.dmg)</span>
-              <span class="plat-size">arm64</span>
-            </a>
-            <a class="plat-btn" data-asset-key="mac-x86_64" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>Mac Intel (.dmg)</span>
-              <span class="plat-size">x86_64</span>
-            </a>
-          </div>
-        </article>
-
-        <article class="platform-card">
-          <h3>Windows (Tauri v2 · x64)</h3>
-          <p>Lightweight Rust + WebView2 desktop app featuring click-through Floating HUD, Screen-Edge Mini Lyric Pill, and System Tray controls.</p>
-          <div class="platform-links">
-            <a class="plat-btn" data-asset-key="windows-exe" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>Installer (.exe)</span>
-              <span class="plat-size">NSIS</span>
-            </a>
-            <a class="plat-btn" data-asset-key="windows-zip" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>Portable (.zip)</span>
-              <span class="plat-size">x64</span>
-            </a>
-          </div>
-        </article>
-
-        <article class="platform-card">
-          <h3>Linux (Tauri v2 · x86_64)</h3>
-          <p>Lightweight Rust + WebKitGTK app with Floating HUD, Mini Player, Screen-Edge Mini Lyric Pill, and System Tray controls.</p>
-          <div class="platform-links">
-            <a class="plat-btn" data-asset-key="linux-appimage" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>AppImage</span>
-              <span class="plat-size">x86_64</span>
-            </a>
-            <a class="plat-btn" data-asset-key="linux-deb" href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
-              <span>Debian/Ubuntu (.deb)</span>
-              <span class="plat-size">amd64</span>
-            </a>
-          </div>
-        </article>
+      <div class="apple-silicon-banner">
+        <div class="as-copy">
+          <span class="mono as-eyebrow">PURE SWIFT · METAL GPU · ARM64 ONLY</span>
+          <h3>YT-Music-Glass-macOS-arm64.dmg</h3>
+          <p>Requires Apple Silicon Mac (M1, M2, M3, or M4) running macOS 14.0 Sonoma or newer. Includes 1-click silent in-app self-updater.</p>
+        </div>
+        <div class="as-actions">
+          <a class="btn-primary" data-download-link href="https://github.com/ravizikrillah/yt-music-glass/releases/latest">
+            <span id="install-dmg-label">Download Apple Silicon DMG</span>
+          </a>
+          <span class="mono as-size" id="install-dmg-size">arm64 · ~3.5 MB</span>
+        </div>
       </div>
 
       <div class="install-grid">
         <div class="install-step">
           <span class="step-index mono">01</span>
-          <h3>macOS First-Launch Gatekeeper</h3>
-          <p>On Apple Silicon or Intel Macs, open the <code>.dmg</code>, drag to Applications, and clear quarantine once if needed:</p>
+          <h3>Drag to Applications</h3>
+          <p>Open <code>YT-Music-Glass-macOS-arm64.dmg</code> and drag <strong>YT Music Glass.app</strong> into your <strong>Applications</strong> folder.</p>
+        </div>
+
+        <div class="install-step">
+          <span class="step-index mono">02</span>
+          <h3>First-Launch Gatekeeper</h3>
+          <p>For this free unsigned open-source indie build, right-click → <strong>Open</strong> once, or clear quarantine in Terminal:</p>
           <div class="code-box">
             <code id="cmd-xattr">xattr -cr "/Applications/YT Music Glass.app"</code>
             <button type="button" class="copy-btn" data-copy="cmd-xattr">Copy</button>
@@ -730,17 +764,11 @@
         </div>
 
         <div class="install-step">
-          <span class="step-index mono">02</span>
-          <h3>Windows &amp; Linux Quick Start</h3>
-          <p>Run the Windows NSIS installer (or extract the portable <code>.zip</code>). On Linux, mark the <code>.AppImage</code> executable or install the <code>.deb</code> package.</p>
-        </div>
-
-        <div class="install-step">
           <span class="step-index mono">03</span>
-          <h3>Or Build macOS From Source</h3>
-          <p>Compile both Apple Silicon and Intel DMGs on macOS 13+ with Apple Command Line Tools:</p>
+          <h3>Or Build From Source</h3>
+          <p>Compile directly on any Apple Silicon Mac with Xcode Command Line Tools (no Xcode project needed):</p>
           <div class="code-box">
-            <code id="cmd-build">git clone https://github.com/ravizikrillah/yt-music-glass.git &amp;&amp; cd yt-music-glass &amp;&amp; make dmg-all</code>
+            <code id="cmd-build">git clone https://github.com/ravizikrillah/yt-music-glass.git &amp;&amp; cd yt-music-glass &amp;&amp; make dmg</code>
             <button type="button" class="copy-btn" data-copy="cmd-build">Copy</button>
           </div>
         </div>
@@ -755,8 +783,13 @@
 
       <div class="faq-list">
         <details open>
-          <summary>Why build YT Music Glass in Swift instead of Electron?</summary>
-          <p>Electron bundles a full Chromium and Node.js runtime with every app, taking 180 to 250 MB on disk. YT Music Glass uses macOS's built-in WebKit (<code>WKWebView</code>) paired with native SwiftUI and AppKit panels, keeping the installer at 2.9 MB while enabling true transparent click-through HUDs, Menu Bar live lyrics, and native media keys.</p>
+          <summary>Why is YT Music Glass focused exclusively on Apple Silicon Macs?</summary>
+          <p>Focusing 100% on <strong>macOS 14.0+ Apple Silicon (M1–M4)</strong> lets YT Music Glass run a custom native Metal GPU liquid mesh shader, <code>WKWebView</code>, SwiftUI, and AppKit with zero Electron bloat (~3.5 MB DMG instead of 180–250 MB) and fast, lean releases.</p>
+        </details>
+
+        <details>
+          <summary>Does the Metal Fluid Album-Art Mesh drain MacBook battery?</summary>
+          <p>No. The Metal shader runs directly on Apple Silicon's unified GPU at a gentle 20–30fps cap, slows down automatically when music is paused, skips rendering completely while the window is hidden or occluded, respects macOS Reduce Motion, and can be set to <strong>Vivid</strong>, <strong>Subtle</strong>, or <strong>Off</strong> in Settings (<code>⌘,</code>).</p>
         </details>
 
         <details>
@@ -765,13 +798,13 @@
         </details>
 
         <details>
-          <summary>How do automatic updates work?</summary>
-          <p>The app checks the public GitHub Releases API for <code>ravizikrillah/yt-music-glass</code>. When a new version tag is published, click <strong>Check for Updates</strong> in the app menu or About window to stream the latest <code>.dmg</code> directly to your Downloads folder and mount it automatically.</p>
+          <summary>How do 1-click automatic updates work?</summary>
+          <p>The app checks GitHub Releases for <code>ravizikrillah/yt-music-glass</code>. Click <strong>Update &amp; Relaunch</strong> to silently download <code>YT-Music-Glass-macOS-arm64.dmg</code>, atomically swap the app bundle with rollback protection, clear quarantine, and relaunch directly into the new version.</p>
         </details>
 
         <details>
-          <summary>Can I switch between YouTube Music's Roboto font and macOS SF Pro?</summary>
-          <p>Yes. Open Settings (<code>⌘,</code>) or Command Palette (<code>⌘K</code>) to switch live between bundled <strong>Roboto</strong> and Apple's native <strong>SF Pro</strong> across both the lyrics panels and the YouTube Music web interface.</p>
+          <summary>Can I customize themes, accent colors, and fonts?</summary>
+          <p>Yes. Open Settings (<code>⌘,</code>) or Command Palette (<code>⌘K</code>) to switch between <strong>Obsidian Glass</strong>, <strong>OLED True Black</strong>, <strong>Liquid Aurora</strong>, <strong>Midnight Slate</strong>, and <strong>Original YTM</strong>, lock a fixed accent color or keep dynamic album colors, toggle <strong>Web Zen Mode</strong> (<code>⌥⌘Z</code>), and switch live between <strong>Roboto</strong> and <strong>SF Pro</strong>.</p>
         </details>
       </div>
     </section>

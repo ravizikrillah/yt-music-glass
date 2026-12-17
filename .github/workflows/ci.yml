@@ -1,4 +1,4 @@
-name: CI Verification Matrix
+name: CI Verification (macOS Apple Silicon)
 
 on:
   push:
@@ -6,46 +6,19 @@ on:
   pull_request:
 
 jobs:
-  shared-assets:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Verify shared web bridge & test vectors
-        run: node packages/shared/scripts/verify-shared.mjs
-      - name: Verify changelog & release notes script
-        run: node .github/scripts/release-notes.mjs --verify
-
-  macos-dual-arch:
+  macos-arm64:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Run Swift core unit tests
-        run: make test
-      - name: Compile macOS arm64 & x86_64 (macOS 13.0+)
-        run: make build-all
-
-  desktop-tauri:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install Linux WebKitGTK & tray dependencies
-        if: matrix.os == 'ubuntu-latest'
+      - name: Verify web assets, changelog, and website JS
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - name: Build Tauri frontend
-        working-directory: apps/desktop
-        run: npm install && npm run build
-      - name: Run Rust core tests
-        working-directory: apps/desktop/src-tauri
-        run: cargo test
+          node scripts/verify-web.mjs
+          node .github/scripts/release-notes.mjs --verify
+          node --check website/app.js
+      - name: Run Swift core unit tests
+        run: bash scripts/test.sh
+      - name: Build Apple Silicon macOS app (macOS 14.0+)
+        run: make build

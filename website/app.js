@@ -6,71 +6,27 @@
 
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // 1. Live fetch latest multi-platform release assets + auto-detect visitor OS/arch
+  // 1. Live fetch latest Apple Silicon macOS release DMG from GitHub Releases
   const releaseBar = document.getElementById('release-status-bar');
   const metaEl = document.getElementById('release-meta');
   const retryBtn = document.getElementById('retry-release-btn');
   const btnLabel = document.getElementById('download-btn-label');
   const navCta = document.querySelector('.nav-cta');
   const detectedHintEl = document.getElementById('detected-platform-hint');
+  const installDmgLabel = document.getElementById('install-dmg-label');
+  const installDmgSize = document.getElementById('install-dmg-size');
 
-  async function detectVisitorPlatform() {
-    const ua = navigator.userAgent || '';
-    const plat = navigator.platform || '';
-
-    if (/Win/i.test(plat) || /Windows/i.test(ua)) {
-      return { key: 'windows-exe', label: 'Windows (.exe)', shortLabel: 'Download Windows .exe' };
-    }
-    if (/Linux/i.test(plat) || (/Linux/i.test(ua) && !/Android/i.test(ua))) {
-      return { key: 'linux-appimage', label: 'Linux (.AppImage)', shortLabel: 'Download AppImage' };
-    }
-
-    // macOS: distinguish Apple Silicon vs Intel where browser exposes it
-    let isArm = false;
-    try {
-      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
-        const vals = await navigator.userAgentData.getHighEntropyValues(['architecture']);
-        if (vals.architecture === 'arm') isArm = true;
-      }
-    } catch {}
-    if (!isArm) {
-      try {
-        const canvas = document.createElement('canvas');
-        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-        if (gl) {
-          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-          const renderer = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
-          if (/Apple\s*M\d|Apple GPU/i.test(String(renderer))) isArm = true;
-        }
-      } catch {}
-    }
-    if (/arm64|aarch64/i.test(ua)) isArm = true;
-
-    if (isArm) {
-      return { key: 'mac-arm64', label: 'macOS Apple Silicon (.dmg)', shortLabel: 'Download DMG' };
-    }
-    if (/Mac/i.test(plat) || /Macintosh/i.test(ua)) {
-      return { key: 'mac-x86_64', label: 'macOS Intel (.dmg)', shortLabel: 'Download Intel DMG' };
-    }
-    return { key: 'mac-arm64', label: 'macOS Apple Silicon (.dmg)', shortLabel: 'Download' };
-  }
-
-  function mapReleaseAssets(assets) {
-    const find = (re) => assets.find((a) => re.test(a.name || ''));
-    return {
-      'mac-arm64': find(/arm64.*\.dmg$/i),
-      'mac-x86_64': find(/(x86_64|intel).*\.dmg$/i),
-      'windows-exe': find(/windows.*\.exe$|setup\.exe$/i) || find(/\.exe$/i),
-      'windows-zip': find(/windows.*\.zip$/i),
-      'linux-appimage': find(/\.AppImage$/i),
-      'linux-deb': find(/\.deb$/i),
-    };
+  function findAppleSiliconDmg(assets) {
+    return (
+      assets.find((a) => /arm64.*\.dmg$/i.test(a.name || '')) ||
+      assets.find((a) => /apple[-_ ]?silicon.*\.dmg$/i.test(a.name || '')) ||
+      assets.find((a) => /\.dmg$/i.test(a.name || ''))
+    );
   }
 
   async function syncLatestRelease() {
     if (releaseBar) releaseBar.setAttribute('data-release-state', 'loading');
     if (retryBtn) retryBtn.hidden = true;
-    const detected = await detectVisitorPlatform();
 
     try {
       const res = await fetch(RELEASES_API, {
@@ -78,46 +34,33 @@
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const tag = data.tag_name || 'v1.2.1';
+      const tag = data.tag_name || 'v1.3.0';
       const assets = Array.isArray(data.assets) ? data.assets : [];
-      const mapped = mapReleaseAssets(assets);
-      const primaryAsset = mapped[detected.key] || mapped['mac-arm64'] || assets[0];
+      const dmg = findAppleSiliconDmg(assets);
 
-      const primaryUrl = (primaryAsset && primaryAsset.browser_download_url) || data.html_url || FALLBACK_URL;
+      const primaryUrl = (dmg && dmg.browser_download_url) || data.html_url || FALLBACK_URL;
       document.querySelectorAll('[data-download-link]').forEach((el) => {
         el.setAttribute('href', primaryUrl);
       });
 
-      document.querySelectorAll('[data-asset-key]').forEach((el) => {
-        const key = el.getAttribute('data-asset-key');
-        const asset = key ? mapped[key] : null;
-        if (asset && asset.browser_download_url) {
-          el.setAttribute('href', asset.browser_download_url);
-          const sizeBadge = el.querySelector('.plat-size');
-          if (sizeBadge && asset.size) {
-            sizeBadge.textContent = `${(asset.size / 1048576).toFixed(1)} MB`;
-          }
-        } else {
-          el.setAttribute('href', data.html_url || FALLBACK_URL);
-        }
-      });
-
+      const sizeMb = dmg && dmg.size ? `${(dmg.size / 1048576).toFixed(1)} MB` : '~3.5 MB';
       if (metaEl) {
-        const sizeMb = primaryAsset && primaryAsset.size ? `${(primaryAsset.size / 1048576).toFixed(1)} MB` : 'macOS · Windows · Linux';
-        metaEl.textContent = `${tag} verified on GitHub Releases · ${detected.label} · ${sizeMb}`;
+        metaEl.textContent = `${tag} verified on GitHub Releases · macOS 14.0+ Apple Silicon (M1–M4) · ${sizeMb}`;
       }
       if (releaseBar) releaseBar.setAttribute('data-release-state', 'ready');
-      if (btnLabel) btnLabel.textContent = `Download ${tag} · ${detected.label}`;
-      if (navCta) navCta.textContent = detected.shortLabel;
+      if (btnLabel) btnLabel.textContent = `Download ${tag} (Apple Silicon DMG)`;
+      if (navCta) navCta.textContent = `Download ${tag}`;
+      if (installDmgLabel) installDmgLabel.textContent = `Download ${tag} DMG`;
+      if (installDmgSize) installDmgSize.textContent = `arm64 · macOS 14.0+ · ${sizeMb}`;
       if (detectedHintEl) {
-        detectedHintEl.textContent = `Auto-detected ${detected.label}. On another desktop? Pick any OS below.`;
+        detectedHintEl.textContent = `Native Apple Silicon (M1–M4) · macOS 14.0+ Sonoma or later · ${sizeMb} pure Swift & Metal.`;
       }
     } catch {
       if (releaseBar) releaseBar.setAttribute('data-release-state', 'fallback');
       if (metaEl) {
-        metaEl.textContent = `Latest Release · macOS 13+ (Silicon & Intel) · Windows · Linux`;
+        metaEl.textContent = 'Latest Release · macOS 14.0+ Apple Silicon (M1–M4) · Pure Swift & Metal';
       }
-      if (btnLabel) btnLabel.textContent = `Download · ${detected.label}`;
+      if (btnLabel) btnLabel.textContent = 'Download Apple Silicon DMG';
       if (retryBtn) retryBtn.hidden = false;
     }
   }
@@ -754,6 +697,50 @@
         if (pressedOutside && outside(e)) lightbox.close();
       });
     }
+  }
+
+  // 9. Interactive Liquid Glass 2.0 Theme Presets & 3-Mode Stage Lab
+  const glass2Lab = document.getElementById('glass2-lab');
+  const glass2Readout = document.getElementById('glass2-preset-readout');
+  const glass2Footnote = document.getElementById('glass2-footnote');
+  const PRESET_META = {
+    'obsidian-glass': {
+      label: 'Obsidian Glass · Metal Vivid',
+      note: 'Balanced obsidian translucency paired with the 4-color Apple Silicon Metal liquid mesh.',
+    },
+    'oled-black': {
+      label: 'OLED True Black · Pitch #000',
+      note: 'Pure #000000 canvas with razor-sharp hairline borders and controlled dark mesh depth.',
+    },
+    'liquid-aurora': {
+      label: 'Liquid Aurora · Chromatic Glass',
+      note: 'Richer frosted blur and heightened chromatic album-art glow across Stage, Sidebar & Player Bar.',
+    },
+    'midnight-slate': {
+      label: 'Midnight Slate · Calm Twilight',
+      note: 'Soft deep twilight charcoal tones calibrated for relaxed late-night listening sessions.',
+    },
+  };
+
+  if (glass2Lab) {
+    glass2Lab.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-preset') || 'obsidian-glass';
+        glass2Lab.setAttribute('data-preview-preset', preset);
+        glass2Lab.querySelectorAll('[data-preset]').forEach((b) => b.classList.toggle('active', b === btn));
+        const info = PRESET_META[preset] || PRESET_META['obsidian-glass'];
+        if (glass2Readout) glass2Readout.textContent = info.label;
+        if (glass2Footnote) glass2Footnote.textContent = info.note;
+      });
+    });
+
+    glass2Lab.querySelectorAll('[data-stage]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stage = btn.getAttribute('data-stage') || 'split';
+        glass2Lab.setAttribute('data-preview-stage', stage);
+        glass2Lab.querySelectorAll('[data-stage]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
   }
 
   syncLatestRelease();

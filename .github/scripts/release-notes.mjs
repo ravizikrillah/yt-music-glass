@@ -79,7 +79,7 @@ function getCommitHighlights(prevTag, version) {
   } catch {
     // Ignore git log failures in shallow/tarball contexts.
   }
-  return '- Maintenance and cross-platform desktop release updates';
+  return '- Maintenance and native macOS Apple Silicon updates';
 }
 
 function buildCompareLine(repoUrl, prevTag, version) {
@@ -92,16 +92,15 @@ function buildCompareLine(repoUrl, prevTag, version) {
 function buildInstallSection() {
   return [
     '### Install',
-    '- **macOS (Apple Silicon & Intel, 13.0+):** Download `YT-Music-Glass-macOS-arm64.dmg` (M1–M4) or `YT-Music-Glass-macOS-x86_64.dmg` (Intel), drag **YT Music Glass.app** into **Applications**, and on first launch right-click → **Open** (or run `xattr -cr "/Applications/YT Music Glass.app"`).',
-    '- **Windows (10/11 x64):** Run `YT-Music-Glass-Windows-x64-Setup.exe` (NSIS installer) or extract `YT-Music-Glass-Windows-x64-Portable.zip`. If SmartScreen prompts on first launch, click **More info → Run anyway**.',
-    '- **Linux (x86_64 / amd64):** Run `chmod +x YT-Music-Glass-Linux-x86_64.AppImage && ./YT-Music-Glass-Linux-x86_64.AppImage` or install via `sudo apt install ./YT-Music-Glass-Linux-amd64.deb`.',
+    '1. Download `YT-Music-Glass-macOS-arm64.dmg` below (Apple Silicon M1–M4, macOS 14.0+ Sonoma or later) and drag **YT Music Glass.app** into **Applications**.',
+    '2. On first launch, right-click **YT Music Glass.app** → **Open** (or run `xattr -cr "/Applications/YT Music Glass.app"`).',
   ].join('\n');
 }
 
 export function generateReleaseNotes(tagName) {
   const version = String(tagName || '').replace(/^v/, '').trim();
   if (!version) {
-    throw new Error('Tag or version argument is required (e.g. v1.2.0)');
+    throw new Error('Tag or version argument is required (e.g. v1.3.0)');
   }
 
   const markdown = fs.existsSync(changelogPath)
@@ -124,7 +123,7 @@ export function generateReleaseNotes(tagName) {
   return [
     `## YT Music Glass v${version}`,
     '',
-    'Lightweight cross-platform desktop client for YouTube Music & YouTube — **macOS (Apple Silicon & Intel, 13.0+)**, **Windows**, and **Linux** (zero Electron).',
+    'Lightweight standalone native Swift + Metal client for YouTube Music & YouTube on **macOS 14.0+ Apple Silicon (M1–M4)** — zero Electron.',
     '',
     '### Highlights',
     highlights,
