@@ -45,7 +45,14 @@ struct FullScreenLyricsView: View {
             .scaleEffect(store.isFullScreenLyricsStagePresented ? 1.0 : 0.965)
             .opacity(store.isFullScreenLyricsStagePresented ? 1.0 : 0.0)
             .animation(.spring(response: 0.40, dampingFraction: 0.86), value: store.isFullScreenLyricsStagePresented)
+
+            if store.isKaraokePreRollBlocking {
+                KaraokePreRollOverlayView(store: store)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    .zIndex(50)
+            }
         }
+        .animation(.easeInOut(duration: 0.22), value: store.isKaraokePreRollBlocking)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .onContinuousHover { phase in
@@ -1165,14 +1172,19 @@ struct FullScreenLyricsView: View {
 
                 // Right karaoke & window controls
                 HStack(spacing: 6) {
+                    // Real Karaoke Mode (Hybrid Pro DSP + Studio AI MLX)
+                    KaraokeDockPill(store: store, compact: false)
+
                     // Auto-Romanize Toggle
                     Button {
                         store.autoRomanizeEnabled.toggle()
                     } label: {
                         Text("Romaji")
                             .font(.system(size: 10.5, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(store.autoRomanizeEnabled ? .white.opacity(0.95) : .white.opacity(0.68))
-                            .padding(.horizontal, 9)
+                            .padding(.horizontal, 10)
                             .frame(height: 28)
                             .background(
                                 store.autoRomanizeEnabled
@@ -1190,6 +1202,7 @@ struct FullScreenLyricsView: View {
                             )
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
                     .help("Toggle Auto-Romanization / Romaji (⇧⌘R)")
 
                     // Smart Translate Toggle
@@ -1202,6 +1215,8 @@ struct FullScreenLyricsView: View {
                                 .foregroundStyle(store.translateEnabled ? store.palette.accentColor : .white.opacity(0.74))
                             Text(store.translateEnabled ? store.translateTarget.shortCode : "TR")
                                 .font(.system(size: 10.5, weight: .semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .foregroundStyle(store.translateEnabled ? .white.opacity(0.95) : .white.opacity(0.74))
                         }
                         .padding(.horizontal, 10)
@@ -1222,6 +1237,7 @@ struct FullScreenLyricsView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
                     .help("Toggle Smart Lyrics Translation (⇧⌘E)")
 
                     if store.track != nil {
@@ -1254,7 +1270,7 @@ struct FullScreenLyricsView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .frame(maxWidth: 780)
+        .frame(maxWidth: 980)
         .background {
             ZStack {
                 VisualEffectBlur(material: .hudWindow, blendingMode: .withinWindow)
@@ -1381,12 +1397,15 @@ struct FullScreenLyricsView: View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(.white.opacity(0.86))
                 .padding(.horizontal, 7)
                 .frame(height: 24)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .help(help)
     }
 

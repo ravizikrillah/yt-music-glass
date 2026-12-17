@@ -235,6 +235,74 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
                 }
             ),
             PaletteAction(
+                id: "toggle-karaoke-mode",
+                title: store.isKaraokeModeEnabled ? "Turn Off Real Karaoke Mode" : "Turn On Real Karaoke Mode (Instrumental)",
+                subtitle: store.isKaraokeModeEnabled
+                    ? "Active: \(store.karaokeTier.statusLine)"
+                    : "0ms Pro DSP + Seamless Apple Silicon MLX Studio AI Minus-One",
+                icon: store.isKaraokeModeEnabled ? "mic.slash.fill" : "music.mic",
+                shortcut: "⌥⌘K",
+                keywords: "karaoke instrumental vocal remove minus one sing music only mlx studio ai",
+                perform: { [weak self] in self?.store.toggleKaraokeMode() }
+            ),
+            PaletteAction(
+                id: "karaoke-upgrade-ai",
+                title: store.karaokeEngineStatus.isReady ? "Karaoke: Upgrade Current Track to Studio AI" : "Karaoke: Install Studio AI Engine (MLX)",
+                subtitle: store.karaokeEngineStatus.isReady
+                    ? "Separate 99% clean instrumental + vocals on Apple Silicon GPU"
+                    : "One-click isolated Apple Silicon MLX installer in App Support",
+                icon: "wand.and.stars",
+                shortcut: nil,
+                keywords: "karaoke studio ai mlx separate vocal instrumental minus one install",
+                perform: { [weak self] in self?.store.upgradeCurrentTrackToStudioAI() }
+            ),
+            PaletteAction(
+                id: "karaoke-vocal-zero",
+                title: "Karaoke: Pure Instrumental (0% Vocal)",
+                subtitle: "Mute lead vocals completely",
+                icon: "mic.slash",
+                shortcut: nil,
+                keywords: "karaoke vocal 0 instrumental pure music only",
+                perform: { [weak self] in
+                    self?.store.karaokeVocalLevel = 0.0
+                    if self?.store.isKaraokeModeEnabled == false {
+                        self?.store.isKaraokeModeEnabled = true
+                    }
+                }
+            ),
+            PaletteAction(
+                id: "karaoke-vocal-guide",
+                title: "Karaoke: Soft Guide Vocal (20%)",
+                subtitle: "Keep a faint lead vocal guide while singing",
+                icon: "waveform.and.mic",
+                shortcut: nil,
+                keywords: "karaoke vocal guide 20 soft backing",
+                perform: { [weak self] in
+                    self?.store.karaokeVocalLevel = 0.20
+                    if self?.store.isKaraokeModeEnabled == false {
+                        self?.store.isKaraokeModeEnabled = true
+                    }
+                }
+            ),
+            PaletteAction(
+                id: "karaoke-key-up",
+                title: "Karaoke Key Shift: +1 Semitone (Now: \(KaraokeMath.formatKeyShift(store.karaokePitchSemitones)))",
+                subtitle: "Raise key without changing lyrics tempo (Studio AI)",
+                icon: "arrow.up.circle",
+                shortcut: nil,
+                keywords: "karaoke pitch key shift semitone up higher nada",
+                perform: { [weak self] in self?.store.adjustKaraokePitch(by: 1) }
+            ),
+            PaletteAction(
+                id: "karaoke-key-down",
+                title: "Karaoke Key Shift: -1 Semitone (Now: \(KaraokeMath.formatKeyShift(store.karaokePitchSemitones)))",
+                subtitle: "Lower key without changing lyrics tempo (Studio AI)",
+                icon: "arrow.down.circle",
+                shortcut: nil,
+                keywords: "karaoke pitch key shift semitone down lower nada",
+                perform: { [weak self] in self?.store.adjustKaraokePitch(by: -1) }
+            ),
+            PaletteAction(
                 id: "toggle-zen-mode",
                 title: store.isZenModeEnabled ? "Exit Web Zen Mode" : "Enter Web Zen Mode",
                 subtitle: "Hide YTM left navigation sidebar & Home chips for focus",

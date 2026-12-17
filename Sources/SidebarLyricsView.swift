@@ -535,6 +535,9 @@ struct SidebarLyricsView: View {
                 .layoutPriority(-1)
             }
 
+            // Real Karaoke Mode pill (1-click toggle + Vocal Slider & Key Shift popover)
+            KaraokeDockPill(store: store, compact: true)
+
             // Quick Translate pill — Soft Tinted Obsidian Glass (matches Floating Player Bar lyrics button)
             Button {
                 store.translateEnabled.toggle()

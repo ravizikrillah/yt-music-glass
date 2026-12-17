@@ -150,8 +150,92 @@
       return (
         u.includes('/youtubei/v1/player') ||
         u.includes('/youtubei/v1/next') ||
+        u.includes('/youtubei/v1/music/get_queue') ||
         u.includes('/youtubei/v1/browse')
       );
+    }
+
+    function extractQueueEntry(node) {
+      if (!node || typeof node !== 'object') return null;
+      const base = node.content || node;
+      let primary = null;
+      let counterpartId = '';
+      if (base.playlistPanelVideoWrapperRenderer) {
+        const w = base.playlistPanelVideoWrapperRenderer;
+        primary = w.primaryRenderer && w.primaryRenderer.playlistPanelVideoRenderer;
+        if (Array.isArray(w.counterpart) && w.counterpart[0]) {
+          const cp = w.counterpart[0].counterpartRenderer && w.counterpart[0].counterpartRenderer.playlistPanelVideoRenderer;
+          if (cp && cp.videoId) counterpartId = String(cp.videoId);
+        }
+      } else if (base.playlistPanelVideoRenderer) {
+        primary = base.playlistPanelVideoRenderer;
+      }
+      if (!primary || !primary.videoId) return null;
+      const title =
+        (primary.title && primary.title.runs && primary.title.runs[0] && primary.title.runs[0].text) ||
+        (primary.title && primary.title.simpleText) ||
+        '';
+      const artist =
+        (primary.longBylineText && primary.longBylineText.runs && primary.longBylineText.runs[0] && primary.longBylineText.runs[0].text) ||
+        (primary.shortBylineText && primary.shortBylineText.runs && primary.shortBylineText.runs[0] && primary.shortBylineText.runs[0].text) ||
+        '';
+      return {
+        id: String(primary.videoId),
+        counterpartId: counterpartId,
+        title: String(title).trim(),
+        artist: String(artist).trim(),
+        selected: Boolean(primary.selected),
+      };
+    }
+
+    function captureQueueTracks(data, url) {
+      if (!data || typeof data !== 'object') return;
+      const u = String(url || '');
+      if (!u.includes('/youtubei/v1/next') && !u.includes('/youtubei/v1/music/get_queue')) return;
+      try {
+        const collected = [];
+        const seen = new Set();
+        const pushList = function (arr) {
+          if (!Array.isArray(arr)) return;
+          for (let i = 0; i < arr.length; i++) {
+            const entry = extractQueueEntry(arr[i]);
+            if (entry && entry.id && !seen.has(entry.id)) {
+              seen.add(entry.id);
+              collected.push(entry);
+            }
+          }
+        };
+
+        // 1. /music/get_queue -> queueDatas[]
+        if (Array.isArray(data.queueDatas)) {
+          pushList(data.queueDatas);
+        }
+
+        // 2. /next -> contents.singleColumnMusicWatchNextResultsRenderer...playlistPanelRenderer.contents[]
+        const walk = function (obj, depth) {
+          if (!obj || typeof obj !== 'object' || depth > 10) return;
+          if (obj.playlistPanelRenderer && Array.isArray(obj.playlistPanelRenderer.contents)) {
+            pushList(obj.playlistPanelRenderer.contents);
+            return;
+          }
+          if (Array.isArray(obj)) {
+            for (let i = 0; i < obj.length; i++) walk(obj[i], depth + 1);
+            return;
+          }
+          const keys = Object.keys(obj);
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k === 'contents' || k === 'tabs' || k === 'tabRenderer' || k === 'content' || k === 'musicQueueRenderer' || k === 'singleColumnMusicWatchNextResultsRenderer' || k === 'tabbedRenderer' || k === 'watchNextTabbedResultsRenderer' || k === 'playlistPanelRenderer' || k === 'onResponseReceivedEndpoints') {
+              walk(obj[k], depth + 1);
+            }
+          }
+        };
+        walk(data, 0);
+
+        if (collected.length > 0) {
+          window.__ytmgQueueTracks = collected;
+        }
+      } catch (_) {}
     }
 
     try {
@@ -170,6 +254,7 @@
               .clone()
               .json()
               .then(function (data) {
+                captureQueueTracks(data, url);
                 stripAdFields(data);
                 return new Response(JSON.stringify(data), {
                   status: res.status,

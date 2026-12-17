@@ -79,7 +79,9 @@
       }
     } else if (video) {
       if (video.__ytmgAdMuted) {
-        video.muted = false;
+        if (!karaokeState.studioMuted) {
+          video.muted = false;
+        }
         delete video.__ytmgAdMuted;
       }
       if (video.__ytmgAdSpedUp) {
@@ -137,11 +139,20 @@
     }
 
     let videoId = '';
-    const playerLink = document.querySelector(
-      '#movie_player a.ytp-title-link[href*="v="], ytmusic-player-bar a.ytp-title-link[href*="v="]'
-    );
-    if (playerLink && playerLink.href) {
-      try { videoId = new URL(playerLink.href, location.origin).searchParams.get('v') || ''; } catch {}
+    try {
+      const mp = document.getElementById('movie_player');
+      if (mp && typeof mp.getVideoData === 'function') {
+        const vd = mp.getVideoData();
+        if (vd && vd.video_id) videoId = String(vd.video_id);
+      }
+    } catch (_) {}
+    if (!videoId) {
+      const playerLink = document.querySelector(
+        '#movie_player a.ytp-title-link[href*="v="], ytmusic-player-bar a.ytp-title-link[href*="v="]'
+      );
+      if (playerLink && playerLink.href) {
+        try { videoId = new URL(playerLink.href, location.origin).searchParams.get('v') || ''; } catch {}
+      }
     }
     if (!videoId) videoId = extractIdFromArt(artworkUrl);
     if (!videoId && location.pathname === '/watch') {
@@ -149,6 +160,161 @@
     }
 
     return { id: videoId, title, artist, album: album || null, duration, artworkUrl: artworkUrl || null };
+  }
+
+  function unwrapQueueItemData(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const base = raw.content || raw;
+    let primary = null;
+    let counterpartId = '';
+    if (base.playlistPanelVideoWrapperRenderer) {
+      const w = base.playlistPanelVideoWrapperRenderer;
+      primary = w.primaryRenderer && w.primaryRenderer.playlistPanelVideoRenderer;
+      if (Array.isArray(w.counterpart) && w.counterpart[0]) {
+        const cp = w.counterpart[0].counterpartRenderer && w.counterpart[0].counterpartRenderer.playlistPanelVideoRenderer;
+        if (cp && cp.videoId) counterpartId = String(cp.videoId);
+      }
+    } else if (base.playlistPanelVideoRenderer) {
+      primary = base.playlistPanelVideoRenderer;
+    } else if (base.videoId || (base.navigationEndpoint && base.navigationEndpoint.watchEndpoint)) {
+      primary = base;
+    }
+    if (!primary) return null;
+
+    let vid = primary.videoId || '';
+    if (!vid && primary.navigationEndpoint && primary.navigationEndpoint.watchEndpoint) {
+      vid = primary.navigationEndpoint.watchEndpoint.videoId || '';
+    }
+    if (!vid) return null;
+
+    const title =
+      (primary.title && primary.title.runs && primary.title.runs[0] && primary.title.runs[0].text) ||
+      (primary.title && primary.title.simpleText) ||
+      '';
+    const artist =
+      (primary.longBylineText && primary.longBylineText.runs && primary.longBylineText.runs[0] && primary.longBylineText.runs[0].text) ||
+      (primary.shortBylineText && primary.shortBylineText.runs && primary.shortBylineText.runs[0] && primary.shortBylineText.runs[0].text) ||
+      '';
+    return {
+      id: String(vid),
+      counterpartId: counterpartId,
+      title: String(title).trim(),
+      artist: String(artist).trim(),
+      selected: Boolean(primary.selected),
+    };
+  }
+
+  function findNextInParsedQueue(entries, currentVideoId) {
+    if (!Array.isArray(entries) || entries.length === 0) return null;
+    const matchesCurrent = (e) =>
+      e && currentVideoId && (e.id === currentVideoId || (e.counterpartId && e.counterpartId === currentVideoId));
+
+    let curIdx = entries.findIndex(matchesCurrent);
+    if (curIdx < 0) {
+      curIdx = entries.findIndex((e) => e && e.selected);
+    }
+    if (curIdx >= 0) {
+      for (let i = curIdx + 1; i < entries.length; i++) {
+        const cand = entries[i];
+        if (cand && cand.id && !matchesCurrent(cand)) {
+          return { id: cand.id, title: cand.title || '', artist: cand.artist || '' };
+        }
+      }
+    }
+    return null;
+  }
+
+  function extractNextQueueTrack(currentVideoId) {
+    if (!isYtm) return null;
+
+    // Tier 1: Live YouTube Music Redux Store (works even when Up Next panel is closed & handles Song/Video wrappers + automix!)
+    try {
+      const pq = document.querySelector('ytmusic-player-queue');
+      const appEl = document.querySelector('ytmusic-app');
+      const state =
+        (pq && pq.queue && pq.queue.store && typeof pq.queue.store.getState === 'function' && pq.queue.store.getState()) ||
+        (pq && typeof pq.getState === 'function' && pq.getState()) ||
+        (appEl && appEl.store && typeof appEl.store.getState === 'function' && appEl.store.getState()) ||
+        null;
+      const q = state && state.queue;
+      if (q) {
+        const rawList = [];
+        if (Array.isArray(q.items)) rawList.push(...q.items);
+        if (Array.isArray(q.automixItems)) rawList.push(...q.automixItems);
+        const parsed = rawList.map(unwrapQueueItemData).filter(Boolean);
+        const hit = findNextInParsedQueue(parsed, currentVideoId);
+        if (hit) return hit;
+      }
+    } catch (_) {}
+
+    // Tier 2: DOM ytmusic-player-queue-item with full Song/Video wrapper unwrapping
+    try {
+      const items = Array.from(document.querySelectorAll('ytmusic-player-queue-item'));
+      if (items.length > 1) {
+        const parsed = items.map((el) => {
+          const rawData =
+            el.data ||
+            (el.__data && el.__data.data) ||
+            (el.controller && el.controller.data) ||
+            null;
+          let info = unwrapQueueItemData(rawData);
+          if (!info) {
+            let vid = '';
+            const link = el.querySelector('a[href*="v="]');
+            if (link && link.href) {
+              try { vid = new URL(link.href, location.origin).searchParams.get('v') || ''; } catch (_) {}
+            }
+            if (!vid) {
+              const img = el.querySelector('img');
+              vid = extractIdFromArt(img && img.src ? img.src : '');
+            }
+            if (!vid) return null;
+            info = { id: String(vid), counterpartId: '', title: '', artist: '', selected: false };
+          }
+          const titleEl = el.querySelector('.song-title, yt-formatted-string.song-title');
+          const artistEl = el.querySelector('.byline, yt-formatted-string.byline');
+          if (!info.title && titleEl && titleEl.textContent) info.title = titleEl.textContent.trim();
+          if (!info.artist && artistEl && artistEl.textContent) info.artist = artistEl.textContent.trim();
+          if (
+            el.hasAttribute('selected') ||
+            el.selected === true ||
+            el.getAttribute('play-button-state') === 'playing' ||
+            el.getAttribute('play-button-state') === 'paused'
+          ) {
+            info.selected = true;
+          }
+          return info;
+        }).filter(Boolean);
+
+        const hit = findNextInParsedQueue(parsed, currentVideoId);
+        if (hit) return hit;
+      }
+    } catch (_) {}
+
+    // Tier 3: Captured InnerTube /youtubei/v1/next & /music/get_queue queue payload (zero DOM dependency!)
+    try {
+      if (Array.isArray(window.__ytmgQueueTracks) && window.__ytmgQueueTracks.length > 0) {
+        const hit = findNextInParsedQueue(window.__ytmgQueueTracks, currentVideoId);
+        if (hit) return hit;
+      }
+    } catch (_) {}
+
+    // Tier 4: Fallback to #movie_player playlist API
+    try {
+      const mp = document.getElementById('movie_player');
+      if (mp && typeof mp.getPlaylist === 'function' && typeof mp.getPlaylistIndex === 'function') {
+        const playlist = mp.getPlaylist();
+        const idx = mp.getPlaylistIndex();
+        if (Array.isArray(playlist) && typeof idx === 'number' && idx >= 0 && idx + 1 < playlist.length) {
+          const nextId = String(playlist[idx + 1] || '');
+          if (nextId && nextId !== currentVideoId) {
+            return { id: nextId, title: '', artist: '' };
+          }
+        }
+      }
+    } catch (_) {}
+
+    return null;
   }
 
   function extractYouTubeTrack(duration) {
@@ -241,16 +407,23 @@
     const ad = isAdPlaying();
 
     const track = isYtm ? extractYtmTrack(duration) : extractYouTubeTrack(duration);
+    const nextTrack = isYtm ? extractNextQueueTrack(track ? track.id : '') : null;
     const nativeLyrics = readNativeLyrics(track);
+
+    const volume = video && Number.isFinite(video.volume) ? video.volume : 1.0;
+    const userMuted = video ? Boolean(video.muted && !video.__ytmgAdMuted && !video.__ytmgStudioMuted) : false;
 
     const sig = [
       track ? track.id : '',
       track ? track.title : '',
       track ? track.artist : '',
+      nextTrack ? nextTrack.id : '',
       Math.round(duration),
       paused ? 1 : 0,
       ad ? 1 : 0,
       Math.floor(currentTime),
+      Math.round(volume * 100),
+      userMuted ? 1 : 0,
     ].join('|');
 
     if (!force && sig === lastSignature) return;
@@ -259,6 +432,7 @@
     emitToNative({
       platform: isYtm ? 'ytm' : 'youtube',
       track,
+      nextTrack,
       nativeLyrics,
       isOfflineContext: isYtm ? isCurrentPlaybackOffline() : false,
       playback: {
@@ -267,6 +441,8 @@
         paused,
         playbackRate,
         isAdPlaying: ad,
+        volume,
+        muted: userMuted,
         capturedAtMs: Date.now(),
       },
     });
@@ -514,6 +690,40 @@
     }, true);
   }
 
+  // =========================================================================
+  // REAL KARAOKE MODE: RELIABLE WEBKIT VIDEO MUTE HANDOFF FOR NATIVE AVAUDIOENGINE
+  // Safari/WKWebView MSE streams bypass Web Audio MediaElementSourceNode, so
+  // both Instant Pro DSP and Studio AI run natively in Swift AVAudioEngine while
+  // we mute `<video>` directly here and keep YTM's clock/seek/lyrics in sync.
+  // =========================================================================
+  const karaokeState = {
+    studioMuted: false,
+  };
+
+  function applyKaraokeAudioState() {
+    const video = getVideo();
+    if (!video) return;
+
+    if (karaokeState.studioMuted) {
+      if (!video.muted) {
+        video.__ytmgStudioMuted = true;
+        video.muted = true;
+      } else {
+        video.__ytmgStudioMuted = true;
+      }
+    } else if (video.__ytmgStudioMuted) {
+      if (!video.__ytmgAdMuted) {
+        video.muted = false;
+      }
+      delete video.__ytmgStudioMuted;
+    }
+  }
+
+  window.__ytmgSetStudioStemMute = function (muted) {
+    karaokeState.studioMuted = Boolean(muted);
+    applyKaraokeAudioState();
+  };
+
   window.__ytmgCmd = function (action, value) {
     const video = getVideo();
     if (action === 'seek') {
@@ -700,15 +910,18 @@
     const v = getVideo();
     if (v === boundVideo) return;
     if (boundVideo) {
-      ['play', 'pause', 'seeked', 'loadedmetadata', 'durationchange', 'ratechange'].forEach((ev) =>
+      ['play', 'pause', 'seeked', 'loadedmetadata', 'durationchange', 'ratechange', 'volumechange'].forEach((ev) =>
         boundVideo.removeEventListener(ev, onVideoChange)
       );
     }
     boundVideo = v;
     if (boundVideo) {
-      ['play', 'pause', 'seeked', 'loadedmetadata', 'durationchange', 'ratechange'].forEach((ev) =>
+      ['play', 'pause', 'seeked', 'loadedmetadata', 'durationchange', 'ratechange', 'volumechange'].forEach((ev) =>
         boundVideo.addEventListener(ev, onVideoChange)
       );
+      if (karaokeState.studioMuted) {
+        applyKaraokeAudioState();
+      }
     }
   }
 
@@ -1021,6 +1234,7 @@
 
   setInterval(() => {
     skipActiveAds();
+    applyKaraokeAudioState();
     bindPlayerClassObserver();
     installPlayerTriggerButton();
     bindVideo();

@@ -141,6 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggleZenItem.target = self
         viewMenu.addItem(toggleZenItem)
 
+        let toggleKaraokeItem = NSMenuItem(title: "Toggle Real Karaoke Mode", action: #selector(toggleKaraokeMode), keyEquivalent: "k")
+        toggleKaraokeItem.keyEquivalentModifierMask = [.command, .option]
+        toggleKaraokeItem.target = self
+        viewMenu.addItem(toggleKaraokeItem)
+
         let toggleHudItem = NSMenuItem(title: "Toggle Floating Lyrics", action: #selector(toggleHud), keyEquivalent: "L")
         toggleHudItem.keyEquivalentModifierMask = [.command, .shift]
         toggleHudItem.target = self
@@ -351,6 +356,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         opacityMenuItem.submenu = opacityMenu
         menu.addItem(opacityMenuItem)
 
+        let karaokeMenuItem = NSMenuItem(
+            title: store.isKaraokeModeEnabled
+                ? "Real Karaoke Mode (\(store.karaokeTier.badgeLabel)) · ⌥⌘K"
+                : "Real Karaoke Mode (⌥⌘K)",
+            action: #selector(toggleKaraokeMode),
+            keyEquivalent: ""
+        )
+        karaokeMenuItem.target = self
+        karaokeMenuItem.state = store.isKaraokeModeEnabled ? .on : .off
+        menu.addItem(karaokeMenuItem)
+
         let zenMenuItem = NSMenuItem(
             title: "Web Zen Mode (⌥⌘Z)",
             action: #selector(toggleZenMode),
@@ -521,6 +537,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.toggleZenMode()
     }
 
+    @objc private func toggleKaraokeMode() {
+        store.toggleKaraokeMode()
+    }
+
     @objc private func cycleThemePreset() {
         store.cycleThemePreset()
     }
@@ -575,7 +595,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hudController?.resetPosition()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        store.karaokeStemPlayer.stop(resetLoaded: true)
+        store.karaokeStudioService.cancelActiveProcess()
+        store.karaokeStudioService.cancelActivePrewarmProcess()
+    }
+
     @objc private func quitApp() {
+        store.karaokeStemPlayer.stop(resetLoaded: true)
+        store.karaokeStudioService.cancelActiveProcess()
+        store.karaokeStudioService.cancelActivePrewarmProcess()
         NSApp.terminate(nil)
     }
 }

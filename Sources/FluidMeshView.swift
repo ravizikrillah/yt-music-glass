@@ -4,6 +4,32 @@ import MetalKit
 import SwiftUI
 import simd
 
+/// Coordinates pausing background Metal Fluid Mesh shader frames while heavy external GPU compute
+/// (e.g. Apple Silicon MLX Studio AI Karaoke stem separation) is running so macOS WindowServer stays 60fps smooth.
+enum FluidMeshMetalThrottle {
+    static let didChangeNotification = Notification.Name("YTMGFluidMeshMetalThrottleChanged")
+    private static let lock = NSLock()
+    private static var active: Bool = false
+
+    static var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active
+    }
+
+    static func setActive(_ newValue: Bool) {
+        lock.lock()
+        let changed = (active != newValue)
+        active = newValue
+        lock.unlock()
+        if changed {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: didChangeNotification, object: nil)
+            }
+        }
+    }
+}
+
 /// Native Apple Silicon Metal fragment shader rendering an organic Apple Music-style
 /// liquid album-art mesh with ultra-fine anti-banding film grain, smooth color crossfades,
 /// automatic pause/occlusion throttling, and macOS Reduce Motion compliance.
@@ -337,6 +363,7 @@ private struct FluidMeshMetalRepresentable: NSViewRepresentable {
         private var preferredFPS: Int = 30
         private var reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         private var reduceMotionObserver: NSObjectProtocol?
+        private var throttleObserver: NSObjectProtocol?
 
         override init() {
             super.init()
@@ -349,11 +376,21 @@ private struct FluidMeshMetalRepresentable: NSViewRepresentable {
                 self.reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
                 self.refreshFrameCadence()
             }
+            throttleObserver = NotificationCenter.default.addObserver(
+                forName: FluidMeshMetalThrottle.didChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.refreshFrameCadence()
+            }
         }
 
         deinit {
             if let obs = reduceMotionObserver {
                 NSWorkspace.shared.notificationCenter.removeObserver(obs)
+            }
+            if let obs = throttleObserver {
+                NotificationCenter.default.removeObserver(obs)
             }
         }
 
@@ -408,7 +445,7 @@ private struct FluidMeshMetalRepresentable: NSViewRepresentable {
 
         private func refreshFrameCadence() {
             guard let view = mtkView else { return }
-            if reduceMotion {
+            if reduceMotion || FluidMeshMetalThrottle.isActive {
                 view.isPaused = true
                 view.enableSetNeedsDisplay = true
                 return

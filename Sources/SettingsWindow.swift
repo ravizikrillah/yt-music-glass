@@ -37,6 +37,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func show() {
         store.refreshLaunchAtLoginStatus()
         store.refreshNotificationStatus()
+        store.refreshKaraokeEngineAndCacheStatus()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -423,7 +424,226 @@ struct SettingsContentView: View {
                             }
                         }
 
-                        // Section 3: Native macOS Integration
+                        // Section 3: Real Karaoke Studio (Hybrid Pro DSP + Apple Silicon MLX)
+                        settingsCard(title: "Real Karaoke Studio (Hybrid MLX)", icon: "music.mic") {
+                            VStack(spacing: 12) {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Studio AI Engine (Apple Silicon MLX)")
+                                            .font(AppFont.styled(12.5, weight: .medium, style: store.fontStyle))
+                                            .foregroundStyle(.white.opacity(0.92))
+                                        Text("Isolated runtime in App Support · 95–99% clean Minus-One + Key Shift")
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(.white.opacity(0.48))
+                                    }
+                                    Spacer()
+                                    Text(store.karaokeEngineStatus.shortLabel)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(store.karaokeEngineStatus.isReady ? store.palette.accentColor : .white.opacity(0.76))
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            store.karaokeEngineStatus.isReady
+                                                ? store.palette.accentColor.opacity(0.18)
+                                                : Color.white.opacity(0.08)
+                                        )
+                                        .clipShape(Capsule())
+                                }
+
+                                if case .installing(let stage) = store.karaokeEngineStatus {
+                                    HStack(spacing: 8) {
+                                        ProgressView()
+                                            .controlSize(.small)
+                                            .scaleEffect(0.75)
+                                            .tint(store.palette.accentColor)
+                                        Text(stage)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.white.opacity(0.84))
+                                        Spacer()
+                                    }
+                                } else {
+                                    HStack(spacing: 8) {
+                                        if store.karaokeEngineStatus.isReady {
+                                            settingsActionButton("Reinstall Engine", icon: "arrow.clockwise") {
+                                                store.installKaraokeStudioEngine()
+                                            }
+                                            settingsActionButton("Uninstall Engine", icon: "trash") {
+                                                store.uninstallKaraokeStudioEngine()
+                                            }
+                                        } else {
+                                            settingsActionButton("Install Studio AI Engine", icon: "sparkles", accent: true) {
+                                                store.installKaraokeStudioEngine()
+                                            }
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                }
+
+                                if case .failed(let errMsg) = store.karaokeEngineStatus {
+                                    Text(errMsg)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(Color(red: 1.0, green: 0.52, blue: 0.56))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+
+                                dividerLine
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("Karaoke Processing Engine")
+                                                .font(AppFont.styled(12.5, weight: .medium, style: store.fontStyle))
+                                                .foregroundStyle(.white.opacity(0.92))
+                                            Text(store.karaokeEngineMode.subtitle)
+                                                .font(.system(size: 10.5))
+                                                .foregroundStyle(.white.opacity(0.48))
+                                        }
+                                        Spacer()
+                                        HStack(spacing: 4) {
+                                            ForEach(KaraokeEngineMode.allCases) { mode in
+                                                let selected = store.karaokeEngineMode == mode
+                                                Button {
+                                                    store.karaokeEngineMode = mode
+                                                } label: {
+                                                    Text(mode.shortLabel)
+                                                        .font(.system(size: 10.5, weight: .semibold))
+                                                        .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                                        .padding(.horizontal, 10)
+                                                        .padding(.vertical, 5)
+                                                        .background(
+                                                            selected
+                                                                ? store.palette.accentColor.opacity(0.32)
+                                                                : Color.white.opacity(0.06)
+                                                        )
+                                                        .clipShape(Capsule())
+                                                        .overlay(
+                                                            Capsule().strokeBorder(
+                                                                selected
+                                                                    ? store.palette.accentColor.opacity(0.62)
+                                                                    : Color.white.opacity(0.10),
+                                                                lineWidth: 1
+                                                            )
+                                                        )
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if store.karaokeEngineMode == .studioAI {
+                                    dividerLine
+
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("Studio AI Quality")
+                                                    .font(AppFont.styled(12.5, weight: .medium, style: store.fontStyle))
+                                                    .foregroundStyle(.white.opacity(0.92))
+                                                Text(store.karaokeQualityProfile.subtitle)
+                                                    .font(.system(size: 10.5))
+                                                    .foregroundStyle(.white.opacity(0.48))
+                                            }
+                                            Spacer()
+                                            HStack(spacing: 4) {
+                                                ForEach(KaraokeQualityProfile.allCases) { profile in
+                                                    let selected = store.karaokeQualityProfile == profile
+                                                    Button {
+                                                        store.karaokeQualityProfile = profile
+                                                    } label: {
+                                                        Text(profile.shortLabel)
+                                                            .font(.system(size: 10.5, weight: .semibold))
+                                                            .foregroundStyle(selected ? .white : .white.opacity(0.68))
+                                                            .padding(.horizontal, 9)
+                                                            .padding(.vertical, 5)
+                                                            .background(
+                                                                selected
+                                                                    ? store.palette.accentColor.opacity(0.32)
+                                                                    : Color.white.opacity(0.06)
+                                                            )
+                                                            .clipShape(Capsule())
+                                                            .overlay(
+                                                                Capsule().strokeBorder(
+                                                                    selected
+                                                                        ? store.palette.accentColor.opacity(0.62)
+                                                                        : Color.white.opacity(0.10),
+                                                                    lineWidth: 1
+                                                                )
+                                                            )
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    dividerLine
+
+                                    settingsToggleRow(
+                                        title: "Pre-process Next Song in Queue",
+                                        subtitle: "Quietly prepare the Up Next track in background so Next Song starts in 0ms",
+                                        isOn: $store.karaokePreprocessNextEnabled
+                                    )
+
+                                    dividerLine
+
+                                    settingsToggleRow(
+                                        title: "Wait for Studio AI Before Playing",
+                                        subtitle: "Hold uncached songs at 0:00 with a Pre-Roll loading card until Studio AI reaches 100%",
+                                        isOn: $store.karaokeWaitForAIEnabled
+                                    )
+                                }
+
+                                dividerLine
+
+                                HStack {
+                                    Text("Vocal Level")
+                                        .font(AppFont.styled(12.5, weight: .medium, style: store.fontStyle))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                    Spacer()
+                                    Slider(value: $store.karaokeVocalLevel, in: 0.0...1.0)
+                                        .controlSize(.small)
+                                        .frame(width: 145)
+                                        .tint(store.palette.accentColor)
+                                    Text("\(Int((store.karaokeVocalLevel * 100).rounded()))%")
+                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(.white.opacity(0.72))
+                                        .frame(width: 38, alignment: .trailing)
+                                }
+
+                                dividerLine
+
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Cached Studio AI Stems")
+                                            .font(AppFont.styled(12.5, weight: .medium, style: store.fontStyle))
+                                            .foregroundStyle(.white.opacity(0.92))
+                                        Text("256kbps AAC stems (~12 MB/song) · Auto-LRU capped at 1 GB")
+                                            .font(.system(size: 10.5))
+                                            .foregroundStyle(.white.opacity(0.48))
+                                    }
+                                    Spacer()
+                                    Text("\(store.karaokeCachedStemCount) tracks · \(KaraokeMath.formatBytes(store.karaokeCachedStemBytes))")
+                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(store.palette.accentColor)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4)
+                                        .background(store.palette.accentColor.opacity(0.16))
+                                        .clipShape(Capsule())
+                                }
+
+                                if store.karaokeCachedStemCount > 0 {
+                                    HStack {
+                                        settingsActionButton("Clear Stem Cache", icon: "xmark.bin") {
+                                            store.clearKaraokeStemCache()
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Section 4: Native macOS Integration
                         settingsCard(title: "macOS Integration", icon: "macwindow") {
                             VStack(spacing: 12) {
                                 HStack {

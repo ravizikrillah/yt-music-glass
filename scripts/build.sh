@@ -8,7 +8,7 @@ WEB_SRC="${RESOURCES_SRC}/Web"
 
 ARCH="arm64"
 TARGET="arm64-apple-macos14.0"
-APP_VERSION="${YTMG_VERSION:-1.3.0}"
+APP_VERSION="${YTMG_VERSION:-1.4.0}"
 
 APP_NAME="YT Music Glass"
 OUT_DIR="${ROOT_DIR}/dist"
@@ -81,7 +81,10 @@ swiftc \
   -O \
   -parse-as-library \
   -target "${TARGET}" \
+  -framework Accelerate \
   -framework AppKit \
+  -framework AVFoundation \
+  -framework AudioToolbox \
   -framework SwiftUI \
   -framework WebKit \
   -framework Combine \
@@ -105,11 +108,16 @@ swiftc \
   "${SOURCES_DIR}/ThemePreset.swift" \
   "${SOURCES_DIR}/ArtworkPalette.swift" \
   "${SOURCES_DIR}/FluidMeshView.swift" \
+  "${SOURCES_DIR}/KaraokeModels.swift" \
+  "${SOURCES_DIR}/KaraokeDspProcessor.swift" \
+  "${SOURCES_DIR}/KaraokeStemPlayer.swift" \
+  "${SOURCES_DIR}/KaraokeStudioService.swift" \
   "${SOURCES_DIR}/AudioVisualizerView.swift" \
   "${SOURCES_DIR}/UpdateService.swift" \
   "${SOURCES_DIR}/NowPlayingBridge.swift" \
   "${SOURCES_DIR}/NativeDesktopExperience.swift" \
   "${SOURCES_DIR}/AppStore.swift" \
+  "${SOURCES_DIR}/KaraokeControlView.swift" \
   "${SOURCES_DIR}/FloatingHudPanel.swift" \
   "${SOURCES_DIR}/MiniPlayerPanel.swift" \
   "${SOURCES_DIR}/SettingsWindow.swift" \

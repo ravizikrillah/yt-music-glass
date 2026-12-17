@@ -57,6 +57,104 @@ final class AppStore: ObservableObject {
         }
     }
 
+    // Real Karaoke Mode (Hybrid: Instant 3-Band Pro DSP + Apple Silicon MLX Studio AI)
+    @Published var isKaraokeModeEnabled: Bool = false {
+        didSet {
+            guard oldValue != isKaraokeModeEnabled else { return }
+            handleKaraokeToggleChanged()
+        }
+    }
+
+    @Published var karaokeVocalLevel: Double {
+        didSet {
+            let clamped = KaraokeMath.clampVocalLevel(karaokeVocalLevel)
+            if clamped != karaokeVocalLevel {
+                karaokeVocalLevel = clamped
+                return
+            }
+            UserDefaults.standard.set(clamped, forKey: "app_karaoke_vocal_level")
+            applyKaraokeVocalLevelChange()
+        }
+    }
+
+    @Published var karaokePitchSemitones: Int = 0 {
+        didSet {
+            let clamped = KaraokeMath.clampSemitones(karaokePitchSemitones)
+            if clamped != karaokePitchSemitones {
+                karaokePitchSemitones = clamped
+                return
+            }
+            karaokeStemPlayer.setPitchSemitones(clamped)
+        }
+    }
+
+    @Published var karaokeEngineMode: KaraokeEngineMode {
+        didSet {
+            UserDefaults.standard.set(karaokeEngineMode.rawValue, forKey: "app_karaoke_engine_mode")
+            let shouldAutoAI = (karaokeEngineMode == .studioAI)
+            if karaokeAutoUpgradeAI != shouldAutoAI {
+                karaokeAutoUpgradeAI = shouldAutoAI
+            }
+            if isKaraokeModeEnabled && oldValue != karaokeEngineMode {
+                handleKaraokeForCurrentTrack(immediateStudioUpgrade: false)
+            }
+        }
+    }
+
+    @Published var karaokeAutoUpgradeAI: Bool {
+        didSet {
+            UserDefaults.standard.set(karaokeAutoUpgradeAI, forKey: "app_karaoke_auto_upgrade_ai")
+        }
+    }
+
+    @Published var karaokeQualityProfile: KaraokeQualityProfile {
+        didSet {
+            UserDefaults.standard.set(karaokeQualityProfile.rawValue, forKey: "app_karaoke_quality_profile")
+            if isKaraokeModeEnabled && karaokeEngineMode == .studioAI && oldValue != karaokeQualityProfile {
+                cancelKaraokePrewarmTask()
+                scheduleNextTrackPrewarmIfEligible()
+            }
+        }
+    }
+
+    @Published var karaokePreprocessNextEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(karaokePreprocessNextEnabled, forKey: "app_karaoke_preprocess_next")
+            if karaokePreprocessNextEnabled {
+                scheduleNextTrackPrewarmIfEligible()
+            } else {
+                cancelKaraokePrewarmTask()
+            }
+        }
+    }
+
+    @Published var karaokeWaitForAIEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(karaokeWaitForAIEnabled, forKey: "app_karaoke_wait_for_ai")
+        }
+    }
+
+    @Published var karaokeTier: KaraokePlaybackTier = .off {
+        didSet {
+            FluidMeshMetalThrottle.setActive(karaokeTier.isUpgrading)
+        }
+    }
+    @Published var karaokeEngineStatus: KaraokeEngineStatus = .notInstalled
+    @Published var karaokeCachedStemCount: Int = 0
+    @Published var karaokeCachedStemBytes: Int64 = 0
+    @Published var nextQueueTrack: NextQueueTrack? = nil
+    @Published var karaokePrewarmState: KaraokePrewarmState = .idle
+    @Published var isKaraokePreRollBlocking: Bool = false {
+        didSet {
+            if oldValue != isKaraokePreRollBlocking {
+                onKaraokePreRollChanged?(isKaraokePreRollBlocking)
+            }
+        }
+    }
+    @Published var isToolbarKaraokePopoverOpen: Bool = false
+    @Published var isStageKaraokePopoverOpen: Bool = false
+    @Published var isSidebarKaraokePopoverOpen: Bool = false
+
     private var rawAlbumPalette: AlbumPalette = .defaultGlass
     @Published var palette: AlbumPalette = .defaultGlass
     @Published var artworkImage: NSImage? = nil
@@ -283,6 +381,8 @@ final class AppStore: ObservableObject {
     var onSyncSidebarButtonState: ((Bool) -> Void)?
     var onThemePresetChanged: ((ThemePreset) -> Void)?
     var onZenModeChanged: ((Bool) -> Void)?
+    var onKaraokeStudioMuteChanged: ((Bool) -> Void)?
+    var onKaraokePreRollChanged: ((Bool) -> Void)?
     var onFontStyleChanged: ((AppFontStyle) -> Void)?
     var onPaletteChanged: ((AlbumPalette) -> Void)?
     var onScanOfflinePage: (() -> Void)?
@@ -297,8 +397,17 @@ final class AppStore: ObservableObject {
     let nowPlayingBridge = NowPlayingBridge()
     let dockIconController = DockIconController()
     let nowPlayingBannerService = NowPlayingBannerService()
+    let karaokeStudioService = KaraokeStudioService()
+    let karaokeStemPlayer = KaraokeStemPlayer()
     private let paletteExtractor = ArtworkPaletteExtractor()
     private var updateTask: Task<Void, Never>? = nil
+    private var karaokeTask: Task<Void, Never>? = nil
+    private var karaokePrewarmTask: Task<Void, Never>? = nil
+    private var karaokeInstallTask: Task<Void, Never>? = nil
+    private var karaokeActiveVideoId: String = ""
+    private var karaokeGeneration: Int = 0
+    private var karaokePrewarmGeneration: Int = 0
+    private var lastPreRollPauseEnforcement: Date = .distantPast
 
     private var currentCleaned: CleanedTrack? = nil
     private var currentArtworkTrackKey: String? = nil
@@ -344,6 +453,33 @@ final class AppStore: ObservableObject {
         self.ambientArtStyle = AmbientArtStyle(rawValue: savedAmbientStyle) ?? .cover
 
         self.isZenModeEnabled = defaults.bool(forKey: "app_zen_mode")
+        if defaults.object(forKey: "app_karaoke_vocal_level") != nil {
+            self.karaokeVocalLevel = KaraokeMath.clampVocalLevel(defaults.double(forKey: "app_karaoke_vocal_level"))
+        } else {
+            self.karaokeVocalLevel = 0.0
+        }
+        let initialAutoUpgradeAI: Bool
+        if defaults.object(forKey: "app_karaoke_auto_upgrade_ai") != nil {
+            initialAutoUpgradeAI = defaults.bool(forKey: "app_karaoke_auto_upgrade_ai")
+        } else {
+            initialAutoUpgradeAI = true
+        }
+        self.karaokeAutoUpgradeAI = initialAutoUpgradeAI
+        if let savedMode = defaults.string(forKey: "app_karaoke_engine_mode"),
+           let parsedMode = KaraokeEngineMode(rawValue: savedMode)
+        {
+            self.karaokeEngineMode = parsedMode
+        } else {
+            self.karaokeEngineMode = initialAutoUpgradeAI ? .studioAI : .nonAI
+        }
+        let savedKaraokeQuality = defaults.string(forKey: "app_karaoke_quality_profile") ?? KaraokeQualityProfile.fast.rawValue
+        self.karaokeQualityProfile = KaraokeQualityProfile(rawValue: savedKaraokeQuality) ?? .fast
+        if defaults.object(forKey: "app_karaoke_preprocess_next") != nil {
+            self.karaokePreprocessNextEnabled = defaults.bool(forKey: "app_karaoke_preprocess_next")
+        } else {
+            self.karaokePreprocessNextEnabled = true
+        }
+        self.karaokeWaitForAIEnabled = defaults.bool(forKey: "app_karaoke_wait_for_ai")
         self.palette = AlbumPalette.defaultGlass.applyingAccentOverride(initialAccent)
 
         if defaults.object(forKey: "app_auto_romanize") != nil {
@@ -412,6 +548,7 @@ final class AppStore: ObservableObject {
         self.nowPlayingNotificationsEnabled = defaults.bool(forKey: "app_now_playing_notifications")
 
         self.offlineSavedCount = self.lyricsService.offlineCount()
+        refreshKaraokeEngineAndCacheStatus()
         refreshLaunchAtLoginStatus()
 
         if self.autoCheckUpdatesEnabled {
@@ -727,9 +864,43 @@ final class AppStore: ObservableObject {
             paused: (pbDict["paused"] as? Bool) ?? true,
             playbackRate: (pbDict["playbackRate"] as? NSNumber)?.doubleValue ?? 1.0,
             isAdPlaying: (pbDict["isAdPlaying"] as? Bool) ?? false,
-            capturedAtMs: (pbDict["capturedAtMs"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000.0)
+            capturedAtMs: (pbDict["capturedAtMs"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000.0),
+            volume: (pbDict["volume"] as? NSNumber)?.doubleValue ?? 1.0,
+            muted: (pbDict["muted"] as? Bool) ?? false
         )
         self.playback = newPlayback
+        karaokeStemPlayer.setMasterVolume(newPlayback.volume, muted: newPlayback.muted)
+
+        // While Pre-Roll is holding playback until Studio AI hits 100%, prevent YouTube Music auto-play from sneaking ahead
+        if isKaraokePreRollBlocking && !newPlayback.paused {
+            let now = Date()
+            if now.timeIntervalSince(lastPreRollPauseEnforcement) > 0.35 {
+                lastPreRollPauseEnforcement = now
+                onKaraokeStudioMuteChanged?(true)
+                pauseOnly()
+            }
+        }
+
+        // Track Up Next queue item so Studio AI can quietly pre-process it in background
+        var parsedNext: NextQueueTrack? = nil
+        if let nt = body["nextTrack"] as? [String: Any],
+           let rawNextId = nt["id"] as? String
+        {
+            let cleanNextId = KaraokeStudioService.sanitizeVideoId(rawNextId)
+            if !cleanNextId.isEmpty {
+                parsedNext = NextQueueTrack(
+                    id: cleanNextId,
+                    title: (nt["title"] as? String) ?? "",
+                    artist: (nt["artist"] as? String) ?? ""
+                )
+            }
+        }
+        if parsedNext != nextQueueTrack {
+            nextQueueTrack = parsedNext
+            scheduleNextTrackPrewarmIfEligible()
+        } else if karaokePrewarmState == .idle && parsedNext != nil {
+            scheduleNextTrackPrewarmIfEligible()
+        }
 
         let nativeLyrics = body["nativeLyrics"] as? String
         self.lastNativeFallback = nativeLyrics
@@ -751,6 +922,10 @@ final class AppStore: ObservableObject {
         }
 
         if newPlayback.isAdPlaying {
+            if karaokeStemPlayer.isActive {
+                karaokeStemPlayer.stop(resetLoaded: false)
+                onKaraokeStudioMuteChanged?(false)
+            }
             if status != .adPlaying {
                 cancelPendingFetch()
                 tapSyncSession = nil
@@ -774,6 +949,7 @@ final class AppStore: ObservableObject {
         if nextCleaned?.trackKey != currentCleaned?.trackKey {
             loadTrack(incomingTrack, nativeFallback: nativeLyrics, force: true)
         } else if let incoming = incomingTrack, let cleaned = nextCleaned {
+            let prevId = self.track?.id ?? ""
             let display = TrackInfo(
                 id: incoming.id,
                 title: cleaned.title.isEmpty ? incoming.title : cleaned.title,
@@ -783,6 +959,10 @@ final class AppStore: ObservableObject {
                 artworkUrl: incoming.artworkUrl
             )
             self.track = display
+            if isKaraokeModeEnabled && prevId.isEmpty && !incoming.id.isEmpty && incoming.id != karaokeActiveVideoId {
+                handleKaraokeForCurrentTrack(immediateStudioUpgrade: false)
+            }
+            syncKaraokeStemClockIfActive()
             if let newArt = incoming.artworkUrl, !newArt.isEmpty,
                (self.artworkImage == nil || self.palette.artworkUrl != newArt)
             {
@@ -795,6 +975,7 @@ final class AppStore: ObservableObject {
             recomputeFrame()
             updateTimerState()
         } else {
+            syncKaraokeStemClockIfActive()
             recomputeFrame()
             updateTimerState()
         }
@@ -987,6 +1168,7 @@ final class AppStore: ObservableObject {
             resolvedLyrics = nil
             lyricsSource = nil
             detectedSongLanguage = ""
+            stopKaraokePlayback(keepModeEnabled: isKaraokeModeEnabled)
             romanizedLines = []
             translatedLines = []
             isTranslating = false
@@ -1033,6 +1215,7 @@ final class AppStore: ObservableObject {
 
         refreshPalette(artworkUrl: incoming.artworkUrl, seed: cleaned.trackKey, generation: myGen)
         scheduleBannerIfNeeded()
+        handleKaraokeTrackDidChange()
 
         let service = lyricsService
         let shouldPinOffline = isCurrentTrackInOfflineContext || isCurrentTrackOfflineSaved
@@ -1085,12 +1268,18 @@ final class AppStore: ObservableObject {
             duration: playback.duration
         )
         onPlayerCommand?("seek", target)
+        if isKaraokeModeEnabled && karaokeStemPlayer.isActive {
+            karaokeStemPlayer.syncToWebClock(time: target, paused: playback.paused, rate: playback.playbackRate, forceSeek: true)
+        }
     }
 
     func seekToRawTime(_ seconds: Double) {
         let maxTime = playback.duration > 0 ? playback.duration : Double.greatestFiniteMagnitude
         let clamped = SyncCalculator.clamp(seconds, min: 0, max: maxTime)
         onPlayerCommand?("seek", clamped)
+        if isKaraokeModeEnabled && karaokeStemPlayer.isActive {
+            karaokeStemPlayer.syncToWebClock(time: clamped, paused: playback.paused, rate: playback.playbackRate, forceSeek: true)
+        }
     }
 
     func playOnly() {
@@ -1553,6 +1742,501 @@ final class AppStore: ObservableObject {
         } else {
             timer?.invalidate()
             timer = nil
+        }
+    }
+
+    // MARK: - Real Karaoke Mode (Hybrid: Instant Pro DSP + Studio AI MLX)
+
+    var isCurrentTrackStudioAICached: Bool {
+        guard let vid = track?.id, !vid.isEmpty else { return false }
+        return karaokeStudioService.hasCachedStems(for: vid, qualityProfile: karaokeQualityProfile)
+    }
+
+    func toggleKaraokeMode() {
+        isKaraokeModeEnabled.toggle()
+    }
+
+    func adjustKaraokePitch(by delta: Int) {
+        karaokePitchSemitones = KaraokeMath.clampSemitones(karaokePitchSemitones + delta)
+    }
+
+    func resetKaraokePitch() {
+        karaokePitchSemitones = 0
+    }
+
+    func refreshKaraokeEngineAndCacheStatus() {
+        if !karaokeEngineStatus.isInstalling {
+            karaokeEngineStatus = karaokeStudioService.isRuntimeInstalled() ? .ready : .notInstalled
+        }
+        let stats = karaokeStudioService.cacheStats()
+        karaokeCachedStemCount = stats.count
+        karaokeCachedStemBytes = stats.totalBytes
+    }
+
+    func installKaraokeStudioEngine() {
+        guard !karaokeEngineStatus.isInstalling else { return }
+        karaokeInstallTask?.cancel()
+        karaokeEngineStatus = .installing(stage: "Starting setup…")
+        let service = karaokeStudioService
+        let onProgress: @Sendable (String) -> Void = { [weak self] stage in
+            Task { @MainActor in
+                self?.karaokeEngineStatus = .installing(stage: stage)
+            }
+        }
+
+        karaokeInstallTask = Task { [weak self] in
+            do {
+                try await service.installRuntime(onProgress: onProgress)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard let self else { return }
+                    self.karaokeEngineStatus = .ready
+                    self.refreshKaraokeEngineAndCacheStatus()
+                    if self.isKaraokeModeEnabled && !self.karaokeTier.isStudioAIActive {
+                        self.handleKaraokeForCurrentTrack(immediateStudioUpgrade: true)
+                    }
+                }
+            } catch is CancellationError {
+                await MainActor.run {
+                    self?.refreshKaraokeEngineAndCacheStatus()
+                }
+            } catch {
+                await MainActor.run {
+                    self?.karaokeEngineStatus = .failed(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func uninstallKaraokeStudioEngine() {
+        karaokeInstallTask?.cancel()
+        karaokeInstallTask = nil
+        cancelKaraokeSeparationTask()
+        if karaokeStemPlayer.isActive {
+            karaokeStemPlayer.stop(resetLoaded: true)
+            onKaraokeStudioMuteChanged?(false)
+        }
+        karaokeStudioService.uninstallRuntime()
+        karaokeStudioService.cleanupTempDspFiles()
+        karaokeEngineStatus = .notInstalled
+        if isKaraokeModeEnabled {
+            karaokeTier = .studioAIError("Studio AI Engine uninstalled — reinstall in Settings ⌘,")
+        } else {
+            karaokeTier = .off
+        }
+        refreshKaraokeEngineAndCacheStatus()
+    }
+
+    func clearKaraokeStemCache() {
+        cancelKaraokeSeparationTask()
+        if karaokeStemPlayer.isActive {
+            karaokeStemPlayer.stop(resetLoaded: true)
+            onKaraokeStudioMuteChanged?(false)
+        }
+        karaokeStudioService.clearStemCache()
+        karaokeStudioService.cleanupTempDspFiles()
+        refreshKaraokeEngineAndCacheStatus()
+        if isKaraokeModeEnabled {
+            handleKaraokeForCurrentTrack(immediateStudioUpgrade: false)
+        }
+    }
+
+    func upgradeCurrentTrackToStudioAI() {
+        if !isKaraokeModeEnabled {
+            if karaokeVocalLevel >= 0.95 {
+                karaokeVocalLevel = 0.0
+            }
+            isKaraokeModeEnabled = true
+            return
+        }
+        if !karaokeEngineStatus.isReady {
+            installKaraokeStudioEngine()
+            return
+        }
+        handleKaraokeForCurrentTrack(immediateStudioUpgrade: true)
+    }
+
+    func handleKaraokeTrackDidChange() {
+        karaokePitchSemitones = 0
+        if isKaraokeModeEnabled {
+            handleKaraokeForCurrentTrack(immediateStudioUpgrade: false)
+        } else {
+            stopKaraokePlayback(keepModeEnabled: false)
+        }
+    }
+
+    private func handleKaraokeToggleChanged() {
+        if isKaraokeModeEnabled {
+            // Ensure turning Karaoke Mode ON removes vocals even if slider was previously left at 100%
+            if karaokeVocalLevel >= 0.95 {
+                karaokeVocalLevel = 0.0
+            }
+            handleKaraokeForCurrentTrack(immediateStudioUpgrade: false)
+        } else {
+            stopKaraokePlayback(keepModeEnabled: false)
+        }
+    }
+
+    private func applyKaraokeVocalLevelChange() {
+        if karaokeStemPlayer.isActive {
+            karaokeStemPlayer.setVocalLevel(karaokeVocalLevel)
+        }
+    }
+
+    private func cancelKaraokeSeparationTask() {
+        karaokeGeneration += 1
+        karaokeTask?.cancel()
+        karaokeTask = nil
+        karaokeStudioService.cancelActiveProcess()
+    }
+
+    private func cancelKaraokePrewarmTask() {
+        karaokePrewarmGeneration += 1
+        karaokePrewarmTask?.cancel()
+        karaokePrewarmTask = nil
+        karaokeStudioService.cancelActivePrewarmProcess()
+        if karaokePrewarmState != .idle {
+            karaokePrewarmState = .idle
+        }
+    }
+
+    private func stopKaraokePlayback(keepModeEnabled: Bool) {
+        let wasPreRollBlocking = isKaraokePreRollBlocking
+        cancelKaraokeSeparationTask()
+        cancelKaraokePrewarmTask()
+        isKaraokePreRollBlocking = false
+        karaokeActiveVideoId = ""
+        karaokeStemPlayer.stop(resetLoaded: true)
+        karaokeStudioService.cleanupTempDspFiles()
+        onKaraokeStudioMuteChanged?(false)
+        karaokeTier = keepModeEnabled ? .proDSP : .off
+        if wasPreRollBlocking && !keepModeEnabled {
+            playOnly()
+        }
+    }
+
+    /// Dismiss the Pre-Roll hold overlay immediately and play with Instant Non-AI DSP while Studio AI upgrades in background.
+    func bypassKaraokePreRollAndPlayNow() {
+        guard isKaraokePreRollBlocking else { return }
+        isKaraokePreRollBlocking = false
+        onKaraokeStudioMuteChanged?(false)
+        playOnly()
+        handleKaraokeForCurrentTrack(immediateStudioUpgrade: false, bypassPreRoll: true)
+    }
+
+    /// Cancel Pre-Roll and disable Karaoke Mode, resuming original audio immediately.
+    func cancelKaraokeFromPreRoll() {
+        isKaraokePreRollBlocking = false
+        isKaraokeModeEnabled = false
+        playOnly()
+    }
+
+    /// Quietly pre-processes the Up Next queue track in the background once the current song is settled in Studio AI.
+    private func scheduleNextTrackPrewarmIfEligible() {
+        guard isKaraokeModeEnabled,
+              karaokeEngineMode == .studioAI,
+              karaokePreprocessNextEnabled,
+              karaokeTier.isStudioAIActive,
+              !isKaraokePreRollBlocking,
+              karaokeStudioService.isRuntimeInstalled(),
+              let next = nextQueueTrack,
+              next.id != karaokeActiveVideoId,
+              next.id != track?.id
+        else {
+            if !isKaraokeModeEnabled || karaokeEngineMode != .studioAI || !karaokePreprocessNextEnabled {
+                cancelKaraokePrewarmTask()
+            }
+            return
+        }
+
+        let quality = karaokeQualityProfile
+        if karaokeStudioService.hasCachedStems(for: next.id, qualityProfile: quality) {
+            if case .ready(let existingId, _) = karaokePrewarmState, existingId == next.id {
+                return
+            }
+            cancelKaraokePrewarmTask()
+            karaokePrewarmState = .ready(videoId: next.id, title: next.displayName)
+            return
+        }
+
+        // Avoid restarting if we're already preparing this exact Up Next track
+        if case .preparing(let activeNextId, _, _) = karaokePrewarmState, activeNextId == next.id {
+            return
+        }
+
+        cancelKaraokePrewarmTask()
+        let myPrewarmGen = karaokePrewarmGeneration
+        let service = karaokeStudioService
+        let activeVideoId = karaokeActiveVideoId
+        let nextId = next.id
+        let nextTitle = next.displayName
+        let nextArtist = next.artist
+
+        karaokePrewarmState = .preparing(videoId: nextId, title: nextTitle, progress: nil)
+
+        let onProgress: @Sendable (Int) -> Void = { [weak self] pct in
+            Task { @MainActor in
+                guard let self, self.karaokePrewarmGeneration == myPrewarmGen else { return }
+                self.karaokePrewarmState = .preparing(videoId: nextId, title: nextTitle, progress: pct)
+            }
+        }
+
+        karaokePrewarmTask = Task { [weak self] in
+            // Brief 1.2s settle delay so rapid track skips don't trigger wasted GPU work
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled else { return }
+
+            do {
+                try await service.prewarmStems(
+                    videoId: nextId,
+                    title: nextTitle,
+                    artist: nextArtist,
+                    activePlayingVideoId: activeVideoId,
+                    qualityProfile: quality,
+                    onProgressPercent: onProgress
+                )
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard let self, self.karaokePrewarmGeneration == myPrewarmGen else { return }
+                    self.refreshKaraokeEngineAndCacheStatus()
+                    self.karaokePrewarmState = .ready(videoId: nextId, title: nextTitle)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                await MainActor.run {
+                    guard let self, self.karaokePrewarmGeneration == myPrewarmGen else { return }
+                    self.karaokePrewarmState = .failed(videoId: nextId, message: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func estimatedLiveWebTime() -> Double {
+        if playback.paused {
+            return max(0, playback.currentTime)
+        }
+        let elapsed = max(0, (Date().timeIntervalSince1970 * 1000.0 - playback.capturedAtMs) / 1000.0)
+        return max(0, playback.currentTime + elapsed * max(0.5, playback.playbackRate))
+    }
+
+    private func syncKaraokeStemClockIfActive() {
+        guard isKaraokeModeEnabled, karaokeStemPlayer.isActive else { return }
+        karaokeStemPlayer.syncToWebClock(
+            time: estimatedLiveWebTime(),
+            paused: playback.paused,
+            rate: playback.playbackRate
+        )
+    }
+
+    private func handleKaraokeForCurrentTrack(immediateStudioUpgrade: Bool, bypassPreRoll: Bool = false) {
+        guard isKaraokeModeEnabled else {
+            stopKaraokePlayback(keepModeEnabled: false)
+            return
+        }
+
+        cancelKaraokeSeparationTask()
+        cancelKaraokePrewarmTask()
+        isKaraokePreRollBlocking = false
+        karaokeStemPlayer.stop(resetLoaded: true)
+        karaokeStudioService.cleanupTempDspFiles()
+        onKaraokeStudioMuteChanged?(false)
+
+        guard let currentTrack = track else {
+            karaokeActiveVideoId = ""
+            karaokeTier = .off
+            return
+        }
+
+        let videoId = KaraokeStudioService.sanitizeVideoId(currentTrack.id)
+        karaokeActiveVideoId = videoId
+
+        let qualityProfile = karaokeQualityProfile
+        let wantStudioAI = immediateStudioUpgrade || (karaokeEngineMode == .studioAI)
+
+        // 1. Instant 0ms Cache Hit (when Studio AI mode is active): play cached 99% Studio AI AAC stems immediately!
+        if wantStudioAI, !videoId.isEmpty,
+           let cached = karaokeStudioService.cachedStemURLs(for: videoId, qualityProfile: qualityProfile, touchAccessTime: true)
+        {
+            refreshKaraokeEngineAndCacheStatus()
+            activateNativeStems(
+                videoId: videoId,
+                instrumentalURL: cached.instrumental,
+                vocalsURL: cached.vocals,
+                targetTier: .studioAI,
+                crossfade: false
+            )
+            scheduleNextTrackPrewarmIfEligible()
+            return
+        }
+
+        guard !videoId.isEmpty else {
+            karaokeTier = .studioAIError("Waiting for track video ID…")
+            return
+        }
+
+        if wantStudioAI {
+            guard karaokeStudioService.isRuntimeInstalled() else {
+                karaokeTier = .studioAIError("Install Studio AI Engine in Karaoke popover or Settings (⌘,)")
+                return
+            }
+        } else {
+            guard karaokeStudioService.canRunNonAIDsp() else {
+                karaokeTier = .studioAIError("Install Karaoke helper in Settings (⌘,) or `brew install yt-dlp`")
+                return
+            }
+        }
+
+        let shouldWaitForAI = wantStudioAI && karaokeWaitForAIEnabled && !bypassPreRoll
+        if shouldWaitForAI {
+            isKaraokePreRollBlocking = true
+            lastPreRollPauseEnforcement = Date()
+            onKaraokeStudioMuteChanged?(true)
+            pauseOnly()
+            onPlayerCommand?("seek", 0.0)
+        }
+
+        let myGen = karaokeGeneration
+        let service = karaokeStudioService
+        let trackTitle = currentTrack.title
+        let trackArtist = currentTrack.artist
+
+        let onStageUpdate: @Sendable (String) -> Void = { [weak self] stage in
+            Task { @MainActor in
+                guard let self, self.karaokeGeneration == myGen, self.isKaraokeModeEnabled else { return }
+                let displayStage = shouldWaitForAI
+                    ? stage.replacingOccurrences(of: "Pro DSP active · ", with: "")
+                    : stage
+                self.karaokeTier = .upgradingToStudioAI(stage: displayStage, progress: nil)
+            }
+        }
+
+        let onProgressPercent: @Sendable (Int) -> Void = { [weak self] pct in
+            Task { @MainActor in
+                guard let self, self.karaokeGeneration == myGen, self.isKaraokeModeEnabled else { return }
+                let prefix = shouldWaitForAI ? "Preparing \(qualityProfile.title)" : "Pro DSP active · \(qualityProfile.title)"
+                self.karaokeTier = .upgradingToStudioAI(stage: prefix, progress: pct)
+            }
+        }
+
+        let onInstantDspReady: (@Sendable (URL, URL) -> Void)?
+        if shouldWaitForAI {
+            onInstantDspReady = nil
+        } else {
+            onInstantDspReady = { [weak self] dspInst, dspVoc in
+                Task { @MainActor in
+                    guard let self, self.karaokeGeneration == myGen, self.isKaraokeModeEnabled else { return }
+                    let nextTier: KaraokePlaybackTier = wantStudioAI
+                        ? .upgradingToStudioAI(stage: "Pro DSP active · Upgrading to \(qualityProfile.title)…", progress: 0)
+                        : .proDSP
+                    self.activateNativeStems(
+                        videoId: videoId,
+                        instrumentalURL: dspInst,
+                        vocalsURL: dspVoc,
+                        targetTier: nextTier,
+                        crossfade: true
+                    )
+                }
+            }
+        }
+
+        karaokeTier = .upgradingToStudioAI(stage: "Fetching audio stream…", progress: nil)
+
+        karaokeTask = Task { [weak self] in
+            if !immediateStudioUpgrade && !shouldWaitForAI {
+                // Brief 0.6s debounce so rapid Next-track clicks don't spam downloads
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                guard !Task.isCancelled else { return }
+            }
+
+            do {
+                let studioStems = try await service.prepareStems(
+                    videoId: videoId,
+                    title: trackTitle,
+                    artist: trackArtist,
+                    runStudioAI: wantStudioAI,
+                    qualityProfile: qualityProfile,
+                    onStage: onStageUpdate,
+                    onProgressPercent: onProgressPercent,
+                    onInstantDspReady: onInstantDspReady
+                )
+                guard !Task.isCancelled else { return }
+                if let studioStems {
+                    await MainActor.run {
+                        guard let self, self.karaokeGeneration == myGen, self.isKaraokeModeEnabled else { return }
+                        self.refreshKaraokeEngineAndCacheStatus()
+                        if shouldWaitForAI {
+                            self.isKaraokePreRollBlocking = false
+                            self.onPlayerCommand?("seek", 0.0)
+                            self.playOnly()
+                            self.activateNativeStems(
+                                videoId: videoId,
+                                instrumentalURL: studioStems.instrumental,
+                                vocalsURL: studioStems.vocals,
+                                targetTier: .studioAI,
+                                crossfade: false,
+                                explicitStartTime: 0.0,
+                                explicitPaused: false
+                            )
+                        } else {
+                            self.activateNativeStems(
+                                videoId: videoId,
+                                instrumentalURL: studioStems.instrumental,
+                                vocalsURL: studioStems.vocals,
+                                targetTier: .studioAI,
+                                crossfade: true
+                            )
+                        }
+                        self.karaokeStudioService.cleanupTempDspFiles()
+                        self.scheduleNextTrackPrewarmIfEligible()
+                    }
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                await MainActor.run {
+                    guard let self, self.karaokeGeneration == myGen, self.isKaraokeModeEnabled else { return }
+                    if shouldWaitForAI {
+                        self.isKaraokePreRollBlocking = false
+                        self.onKaraokeStudioMuteChanged?(false)
+                        self.playOnly()
+                    }
+                    self.karaokeTier = .studioAIError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func activateNativeStems(
+        videoId: String,
+        instrumentalURL: URL,
+        vocalsURL: URL,
+        targetTier: KaraokePlaybackTier,
+        crossfade: Bool,
+        explicitStartTime: Double? = nil,
+        explicitPaused: Bool? = nil
+    ) {
+        do {
+            try karaokeStemPlayer.loadAndStart(
+                videoId: videoId,
+                instrumentalURL: instrumentalURL,
+                vocalsURL: vocalsURL,
+                atTime: explicitStartTime ?? estimatedLiveWebTime(),
+                paused: explicitPaused ?? playback.paused,
+                playbackRate: playback.playbackRate,
+                vocalLevel: karaokeVocalLevel,
+                pitchSemitones: karaokePitchSemitones,
+                volume: playback.volume,
+                muted: playback.muted,
+                crossfadeIn: crossfade
+            )
+            // Directly mute YouTube Music `<video>` while AVAudioEngine plays instrumental + vocals cleanly
+            onKaraokeStudioMuteChanged?(true)
+            karaokeTier = targetTier
+        } catch {
+            karaokeStemPlayer.stop(resetLoaded: true)
+            onKaraokeStudioMuteChanged?(false)
+            karaokeTier = .studioAIError("Playback handoff failed: \(error.localizedDescription)")
         }
     }
 }

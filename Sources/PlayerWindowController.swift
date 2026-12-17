@@ -271,6 +271,9 @@ struct PlayerToolbarView: View {
                 .buttonStyle(.plain)
                 .help(store.isZenModeEnabled ? "Exit Web Zen Mode (⌥⌘Z)" : "Web Zen Mode — Hide YTM Sidebar & Clutter (⌥⌘Z)")
 
+                // Button 3c: Real Karaoke Mode (⌥⌘K — Vocal Removal & Key Shift popover)
+                KaraokeToolbarButton(store: store)
+
                 // Button 4: Native Settings Window (⌘,)
                 Button(action: onOpenSettings) {
                     Image(systemName: "gearshape")
@@ -628,6 +631,7 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
     private let store: AppStore
     private let sidebarHost: NSHostingView<SidebarLyricsView>
     private let fullScreenHost: NSHostingView<FullScreenLyricsView>
+    private let preRollHost: NSHostingView<KaraokePreRollOverlayView>
     private let resizeHandle = SidebarResizeHandleView(frame: .zero)
     private var sidebarWidthConstraint: NSLayoutConstraint!
     private var dragStartSidebarWidth: CGFloat = 380
@@ -679,6 +683,7 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
 
         self.sidebarHost = NSHostingView(rootView: SidebarLyricsView(store: store))
         self.fullScreenHost = NSHostingView(rootView: FullScreenLyricsView(store: store))
+        self.preRollHost = NSHostingView(rootView: KaraokePreRollOverlayView(store: store))
 
         // Unified native macOS frameless-feel window (traffic lights integrated into our glass header)
         let rect = NSRect(x: 0, y: 0, width: 1280, height: 800)
@@ -750,10 +755,21 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
         fullScreenHost.alphaValue = 0.0
         fullScreenHost.isHidden = true
 
+        if #available(macOS 13.3, *) {
+            preRollHost.safeAreaRegions = []
+        }
+        preRollHost.sizingOptions = []
+        preRollHost.translatesAutoresizingMaskIntoConstraints = false
+        preRollHost.wantsLayer = true
+        preRollHost.layer?.zPosition = 1500
+        preRollHost.alphaValue = 0.0
+        preRollHost.isHidden = true
+
         container.addSubview(toolbarHost)
         container.addSubview(webView)
         container.addSubview(sidebarHost)
         container.addSubview(resizeHandle)
+        container.addSubview(preRollHost)
         container.addSubview(fullScreenHost)
 
         let clampedInitial = clampSidebarWidth(store.sidebarWidth)
@@ -787,6 +803,11 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
             fullScreenHost.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             fullScreenHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             fullScreenHost.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+
+            preRollHost.topAnchor.constraint(equalTo: toolbarHost.bottomAnchor),
+            preRollHost.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            preRollHost.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            preRollHost.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
 
         resizeHandle.onDragStart = { [weak self] in
@@ -829,6 +850,7 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
         }
         store.onFullScreenLyricsVisibilityChanged = { [weak self] visible in
             self?.setFullScreenLyricsVisible(visible, animated: true)
+            self?.updatePreRollOverlayVisibility()
         }
         store.onToggleNativeWindowFullScreen = { [weak self] in
             self?.toggleNativeWindowFullScreenFromLyrics()
@@ -842,6 +864,12 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
         }
         store.onZenModeChanged = { [weak self] enabled in
             self?.pushZenMode(enabled)
+        }
+        store.onKaraokeStudioMuteChanged = { [weak self] muted in
+            self?.pushKaraokeStudioMute(muted)
+        }
+        store.onKaraokePreRollChanged = { [weak self] _ in
+            self?.updatePreRollOverlayVisibility()
         }
         store.onFontStyleChanged = { [weak self] style in
             self?.pushFontStyle(style)
@@ -868,6 +896,29 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
         let winWidth = window.contentLayoutRect.width > 0 ? window.contentLayoutRect.width : window.frame.width
         let maxAllowed = max(Self.minSidebarWidth, min(760, winWidth - Self.minWebWidth))
         return max(Self.minSidebarWidth, min(maxAllowed, desired))
+    }
+
+    private func updatePreRollOverlayVisibility() {
+        let shouldShow = store.isKaraokePreRollBlocking && !store.isFullScreenLyricsVisible
+        if shouldShow {
+            preRollHost.isHidden = false
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.22
+                preRollHost.animator().alphaValue = 1.0
+            }
+        } else {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.18
+                preRollHost.animator().alphaValue = 0.0
+            }, completionHandler: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if !(self.store.isKaraokePreRollBlocking && !self.store.isFullScreenLyricsVisible) {
+                        self.preRollHost.isHidden = true
+                    }
+                }
+            })
+        }
     }
 
     private func setSidebarVisible(_ visible: Bool, animated: Bool) {
@@ -1071,6 +1122,11 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    private func pushKaraokeStudioMute(_ muted: Bool) {
+        let js = "window.__ytmgSetStudioStemMute && window.__ytmgSetStudioStemMute(\(muted ? "true" : "false"));"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     private func pushFontStyle(_ style: AppFontStyle) {
         let js = "window.__ytmgSetFontStyle && window.__ytmgSetFontStyle('\(style.rawValue)');"
         webView.evaluateJavaScript(js, completionHandler: nil)
@@ -1118,6 +1174,7 @@ final class PlayerWindowController: NSObject, NSWindowDelegate, WKScriptMessageH
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pushThemePreset(store.themePreset)
         pushZenMode(store.isZenModeEnabled)
+        pushKaraokeStudioMute(store.isKaraokeModeEnabled && store.karaokeStemPlayer.isActive)
         pushFontStyle(store.fontStyle)
         pushPaletteToWeb(store.palette)
         syncInPageSidebarButton(store.isSidebarVisible)

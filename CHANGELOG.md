@@ -3,6 +3,24 @@
 All notable changes to **YT Music Glass** are documented in this file.
 GitHub Releases automatically reads the matching `## [X.Y.Z]` section via [`.github/scripts/release-notes.mjs`](.github/scripts/release-notes.mjs) whenever a `v*` tag is pushed.
 
+## [1.4.0] - 2026-12-17
+
+Real Karaoke Mode release for **macOS 14.0+ Apple Silicon (M1–M4)** — sing along with pure instrumental music powered by Hybrid Instant Pro DSP + Apple Silicon MLX Studio AI Minus-One.
+
+### Highlights
+- **Hybrid Real Karaoke Mode (`⌥⌘K`) with Non-AI & Studio AI Switcher:** Choose directly in Settings (`⌘,`) or the Karaoke Popover between **Non-AI (Spectral DSP)** — a pure Swift Apple `Accelerate / vDSP` 2048-point STFT Spectral Center-Coherence + Percussive Snare Guard engine (~0.4s CPU, 0 GPU, preserving full stereo field and bass `< 160 Hz`) — and **Studio AI (Apple Silicon MLX)**, both with continuous **Vocal Volume (`0%–100%`, default `0%` Music Only)**
+- **Studio AI Minus-One on Apple Silicon MLX GPU:** On-demand 1-click isolated runtime installer in Settings (`⌘,`) provisioning `mlx-audio-separator` + `yt-dlp` inside Application Support (zero PyTorch bloat, zero system pollution, DMG remains ~4 MB) with selectable **Fast Studio** (`UVR_MDXNET_3_9662.onnx`, ~20s/song, ~415 MB peak GPU) and **Ultra Studio** (`UVR_MDXNET_Main.onnx`, ~50s/song) full `0–22 kHz` `fp32` vocal removal, Eco GPU pacing + live `%` progress so 8 GB Macs stay 60fps smooth, and automatic Active-RMS loudness mastering with a soft-knee peak limiter
+- **Seamless Auto-Upgrade & Bit-Perfect `AVAudioEngine` Dual-Stem Player:** Starts Native Swift Pro DSP right away while separating AI stems in the background on Apple Silicon GPU, then smoothly crossfades into sample-locked native `AVAudioEngine` playback (with bit-perfect `AVAudioUnitTimePitch` bypass at `0` semitones, hardware-clock drift tracking, and 48 ms AAC priming alignment) synchronized to YouTube Music's timeline, seek bar, volume slider, and 60fps lyrics
+- **Smart "Up Next" Queue Pre-Processing & Pre-Roll Hold Mode:** Automatically pre-processes the next track in your YouTube Music queue silently in the background once the current track is ready (showing `Up Next Ready ✓` in the popover so hitting Next starts in **0 ms**), plus an optional **"Wait for Studio AI Before Playing"** setting that holds uncached tracks at `0:00` behind a Liquid Glass Pre-Roll progress card until separation reaches 100% (with 1-click **Play Now (Non-AI DSP)** bypass)
+- **Real-Time Key / Pitch Shift (`-6` to `+6` Semitones):** Adjust song key directly inside the Karaoke popover or `⌘K` Command Palette in both Non-AI Spectral DSP and Studio AI modes via macOS native `AVAudioUnitTimePitch` without altering song tempo or lyrics sync
+- **Smart 1 GB Auto-LRU Stem Cache & Everywhere Controls:** Encodes stems via Apple native `afconvert` to 256 kbps AAC (~12 MB/song) capped at 1 GB (~80 tracks) for instant 0 ms replay, with interactive Mic pill & popover in the Full-Screen Stage Dock, Lyrics Sidebar Footer, Main Toolbar, `⌘K` Command Palette, Menu Bar, and Settings (`⌘,`)
+
+### Install
+1. Download `YT-Music-Glass-macOS-arm64.dmg` below (Apple Silicon M1–M4, macOS 14.0+ Sonoma or later) and drag **YT Music Glass.app** into **Applications**.
+2. On first launch, right-click **YT Music Glass.app** → **Open** (or run `xattr -cr "/Applications/YT Music Glass.app"`).
+
+**Full Changelog**: https://github.com/ravizikrillah/yt-music-glass/compare/v1.3.0...v1.4.0
+
 ## [1.3.0] - 2026-12-16
 
 Visual & Liquid Glass 2.0 release focused exclusively on **macOS 14.0+ Apple Silicon (M1–M4)** — pure Swift & Metal with zero Electron bloat.

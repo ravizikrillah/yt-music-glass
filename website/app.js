@@ -34,7 +34,7 @@
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const tag = data.tag_name || 'v1.3.0';
+      const tag = data.tag_name || 'v1.4.0';
       const assets = Array.isArray(data.assets) ? data.assets : [];
       const dmg = findAppleSiliconDmg(assets);
 

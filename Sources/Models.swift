@@ -46,6 +46,28 @@ struct PlaybackSnapshot: Codable, Hashable {
     let playbackRate: Double
     let isAdPlaying: Bool
     let capturedAtMs: Double
+    let volume: Double
+    let muted: Bool
+
+    init(
+        currentTime: Double,
+        duration: Double,
+        paused: Bool,
+        playbackRate: Double,
+        isAdPlaying: Bool,
+        capturedAtMs: Double,
+        volume: Double = 1.0,
+        muted: Bool = false
+    ) {
+        self.currentTime = currentTime
+        self.duration = duration
+        self.paused = paused
+        self.playbackRate = playbackRate
+        self.isAdPlaying = isAdPlaying
+        self.capturedAtMs = capturedAtMs
+        self.volume = volume
+        self.muted = muted
+    }
 
     static let idle = PlaybackSnapshot(
         currentTime: 0,
@@ -53,7 +75,9 @@ struct PlaybackSnapshot: Codable, Hashable {
         paused: true,
         playbackRate: 1.0,
         isAdPlaying: false,
-        capturedAtMs: Date().timeIntervalSince1970 * 1000.0
+        capturedAtMs: Date().timeIntervalSince1970 * 1000.0,
+        volume: 1.0,
+        muted: false
     )
 }
 

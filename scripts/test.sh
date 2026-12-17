@@ -7,6 +7,7 @@ TMP_BIN="/tmp/yt_music_glass_swift_tests"
 TMP_TEST="/tmp/yt_music_glass_swift_tests.swift"
 
 cat > "${TMP_TEST}" <<'SWIFT'
+import AVFoundation
 import Foundation
 
 func assertEqual<T: Equatable>(_ actual: T, _ expected: T, _ label: String) {
@@ -302,6 +303,8 @@ enum SwiftCoreTests {
         assertTrue(ThemeStyles.installerScript.contains("window.__ytmgSetThemePreset"), "theme-installer.js supports presets")
         assertTrue(ThemeStyles.installerScript.contains("window.__ytmgSetZenMode"), "theme-installer.js supports Zen Mode")
         assertTrue(WebBridgeScript.source.contains("emitToNative("), "bridge.js loaded")
+        assertTrue(WebBridgeScript.source.contains("window.__ytmgSetStudioStemMute"), "bridge.js includes Studio AI mute handoff")
+        assertTrue(!WebBridgeScript.source.contains("createMediaElementSource"), "bridge.js avoids broken WebKit MSE MediaElementSource")
         assertTrue(!WebBridgeScript.source.contains("__TAURI_INTERNALS__"), "bridge.js stripped of Tauri IPC")
 
         // 12. Visual & Liquid Glass 2.0 (ThemePreset, Multi-Color Palette, Accent Override & Retina 800px URL)
@@ -323,6 +326,197 @@ enum SwiftCoreTests {
         )
         assertEqual(upgradedArt, "https://lh3.googleusercontent.com/abc=w800-h800-l90-rj", "Google artwork upgraded to 800x800 Retina")
 
+        // 13. Real Karaoke Mode (KaraokeMath, VideoId Sanitization & 1 GB Auto-LRU Stem Cache)
+        assertEqual(KaraokeMath.clampVocalLevel(-0.5), 0.0, "vocal level clamps floor to 0")
+        assertEqual(KaraokeMath.clampVocalLevel(1.8), 1.0, "vocal level clamps ceiling to 1")
+        assertEqual(KaraokeMath.clampSemitones(9), 6, "pitch semitones clamps to +6")
+        assertEqual(KaraokeMath.clampSemitones(-11), -6, "pitch semitones clamps to -6")
+        assertEqual(KaraokeMath.semitonesToCents(-2), -200.0, "semitones convert cleanly to cents")
+        assertEqual(KaraokeMath.formatKeyShift(3), "+3", "positive key shift formats with plus")
+        assertEqual(KaraokeMath.formatKeyShift(0), "0", "zero key shift formats as 0")
+        assertEqual(KaraokeMath.formatKeyShift(-4), "-4", "negative key shift formats with minus")
+
+        assertEqual(KaraokeStudioService.sanitizeVideoId("dQw4w9WgXcQ"), "dQw4w9WgXcQ", "valid YouTube video ID accepted")
+        assertEqual(KaraokeStudioService.sanitizeVideoId("../etc/passwd"), "", "path traversal video ID rejected")
+        assertEqual(KaraokeStudioService.sanitizeVideoId("abc"), "", "too-short video ID rejected")
+
+        let nowDate = Date()
+        let oldStem = KaraokeStemAsset(
+            videoId: "oldTrack001", title: "Old", artist: "A",
+            instrumentalFilename: "instrumental.m4a", vocalsFilename: "vocals.m4a",
+            sizeBytes: 600_000_000, createdAt: nowDate.addingTimeInterval(-3600),
+            lastAccessedAt: nowDate.addingTimeInterval(-3600), modelName: "UVR"
+        )
+        let midStem = KaraokeStemAsset(
+            videoId: "midTrack002", title: "Mid", artist: "B",
+            instrumentalFilename: "instrumental.m4a", vocalsFilename: "vocals.m4a",
+            sizeBytes: 500_000_000, createdAt: nowDate.addingTimeInterval(-1200),
+            lastAccessedAt: nowDate.addingTimeInterval(-1200), modelName: "UVR"
+        )
+        let activeStem = KaraokeStemAsset(
+            videoId: "newTrack003", title: "Active", artist: "C",
+            instrumentalFilename: "instrumental.m4a", vocalsFilename: "vocals.m4a",
+            sizeBytes: 500_000_000, createdAt: nowDate,
+            lastAccessedAt: nowDate, modelName: "UVR"
+        )
+        let pruned = KaraokeStemCacheIndex.pruneLRU(
+            entries: [oldStem, midStem, activeStem],
+            maxBytes: 1_073_741_824,
+            protectedVideoId: "newTrack003"
+        )
+        assertEqual(pruned.kept.map { $0.videoId }.sorted(), ["midTrack002", "newTrack003"], "LRU keeps active + most recent stems within 1 GB")
+        assertEqual(pruned.evicted.map { $0.videoId }, ["oldTrack001"], "LRU evicts oldest stem exceeding 1 GB cap")
+        let eco8 = KaraokeStudioService.ecoProfile(physicalMemoryBytes: 8 * 1024 * 1024 * 1024)
+        assertEqual(eco8.segmentSize, 64, "8 GB Apple Silicon uses low-memory seg64 profile (~787 MB peak GPU)")
+        assertEqual(eco8.cacheLimitMB, 64, "8 GB Apple Silicon caps MLX cache at 64 MB")
+        let eco32 = KaraokeStudioService.ecoProfile(physicalMemoryBytes: 32 * 1024 * 1024 * 1024)
+        assertEqual(eco32.segmentSize, 128, "32 GB Apple Silicon uses seg128 profile")
+        assertEqual(KaraokeQualityProfile.fast.modelFilename, "UVR_MDXNET_3_9662.onnx", "fast profile uses ~20s / 415 MB UVR_MDXNET_3_9662.onnx")
+        assertEqual(KaraokeQualityProfile.ultra.modelFilename, "UVR_MDXNET_Main.onnx", "ultra profile uses UVR_MDXNET_Main.onnx")
+        assertEqual(KaraokePlaybackTier.upgradingToStudioAI(stage: "Pro DSP", progress: 42).badgeLabel, "AI 42%", "upgrading badge shows live percentage")
+
+        // 14. Native Swift 3-Band Mid-Side DSP Vocal Cancellation verification
+        let dspDir = tempDir.appendingPathComponent("ytmg_dsp_test_\(UUID().uuidString)", isDirectory: true)
+        try! FileManager.default.createDirectory(at: dspDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dspDir) }
+        let srcWav = dspDir.appendingPathComponent("src.wav")
+        let instWav = dspDir.appendingPathComponent("inst.wav")
+        let vocWav = dspDir.appendingPathComponent("voc.wav")
+
+        // Synthesize 0.5s stereo signal: pure center-panned 1000Hz "vocal" (L == R)
+        let sr = 44100.0
+        let nFrames = 22050
+        let pcmFormat = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
+        do {
+            let srcFile = try! AVAudioFile(forWriting: srcWav, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sr,
+                AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ], commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buf = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(nFrames))!
+            buf.frameLength = AVAudioFrameCount(nFrames)
+            for i in 0..<nFrames {
+                let vocalTone = Float(0.5 * sin(2.0 * Double.pi * 1000.0 * Double(i) / sr))
+                buf.floatChannelData![0][i] = vocalTone
+                buf.floatChannelData![1][i] = vocalTone
+            }
+            try! srcFile.write(from: buf)
+        }
+
+        try! KaraokeDspProcessor.splitStereoMidSide(inputWavURL: srcWav, instrumentalOutURL: instWav, vocalsOutURL: vocWav)
+
+        let outInst = try! AVAudioFile(forReading: instWav)
+        let outVoc = try! AVAudioFile(forReading: vocWav)
+        let readInst = AVAudioPCMBuffer(pcmFormat: outInst.processingFormat, frameCapacity: AVAudioFrameCount(outInst.length))!
+        let readVoc = AVAudioPCMBuffer(pcmFormat: outVoc.processingFormat, frameCapacity: AVAudioFrameCount(outVoc.length))!
+        try! outInst.read(into: readInst)
+        try! outVoc.read(into: readVoc)
+
+        var instEnergy = 0.0
+        var vocEnergy = 0.0
+        for i in 2000..<min(Int(readInst.frameLength), Int(readVoc.frameLength)) {
+            let iv = Double(readInst.floatChannelData![0][i])
+            let vv = Double(readVoc.floatChannelData![0][i])
+            instEnergy += iv * iv
+            vocEnergy += vv * vv
+        }
+        assertTrue(vocEnergy > instEnergy * 50.0, "center-panned 1kHz vocal cleanly canceled from instrumental stem (vocEnergy=\(vocEnergy), instEnergy=\(instEnergy))")
+
+        // 15. Active-RMS Loudness Matching & Soft-Knee Limiter verification
+        let refLoudWav = dspDir.appendingPathComponent("ref_loud.wav")
+        let quietInstWav = dspDir.appendingPathComponent("quiet_inst.wav")
+        do {
+            let wavSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sr,
+                AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ]
+            let refFile = try! AVAudioFile(forWriting: refLoudWav, settings: wavSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let quietFile = try! AVAudioFile(forWriting: quietInstWav, settings: wavSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let refBuf = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(nFrames))!
+            let quietBuf = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(nFrames))!
+            refBuf.frameLength = AVAudioFrameCount(nFrames)
+            quietBuf.frameLength = AVAudioFrameCount(nFrames)
+            for i in 0..<nFrames {
+                let s = Float(sin(2.0 * Double.pi * 440.0 * Double(i) / sr))
+                // Reference at ~-10 dBFS RMS; quiet instrumental ~6 dB lower with an occasional transient peak
+                let refVal = s * 0.45
+                let instVal = (i % 4000 == 0) ? 0.85 : (s * 0.22)
+                refBuf.floatChannelData![0][i] = refVal
+                refBuf.floatChannelData![1][i] = refVal
+                quietBuf.floatChannelData![0][i] = instVal
+                quietBuf.floatChannelData![1][i] = instVal
+            }
+            try! refFile.write(from: refBuf)
+            try! quietFile.write(from: quietBuf)
+        }
+        let beforeRMS = try! KaraokeDspProcessor.measureActiveRMS(url: quietInstWav)
+        let refRMS = try! KaraokeDspProcessor.measureActiveRMS(url: refLoudWav)
+        let appliedGain = try! KaraokeDspProcessor.matchLoudnessAndMaster(referenceWavURL: refLoudWav, instrumentalWavURL: quietInstWav)
+        let afterRMS = try! KaraokeDspProcessor.measureActiveRMS(url: quietInstWav)
+        assertTrue(appliedGain > 1.7 && appliedGain <= 2.05, "loudness matcher boosts quiet instrumental by ~5-6 dB (gain=\(appliedGain))")
+        assertTrue(afterRMS > beforeRMS * 1.6 && abs(afterRMS - refRMS * 0.944) < 0.05, "matched instrumental RMS aligns closely with original track (ref=\(refRMS), after=\(afterRMS))")
+        let checkedFile = try! AVAudioFile(forReading: quietInstWav)
+        let checkedBuf = AVAudioPCMBuffer(pcmFormat: checkedFile.processingFormat, frameCapacity: AVAudioFrameCount(checkedFile.length))!
+        try! checkedFile.read(into: checkedBuf)
+        var maxPeak: Float = 0
+        for i in 0..<Int(checkedBuf.frameLength) {
+            maxPeak = max(maxPeak, abs(checkedBuf.floatChannelData![0][i]))
+        }
+        assertTrue(maxPeak <= 0.975, "soft-knee limiter keeps transient peaks safely below digital clipping (peak=\(maxPeak))")
+
+        // 16. vDSP STFT Stereo Preservation verification:
+        // Hard-panned left guitar (440 Hz, L only) must remain intact on Left without leaking into Right,
+        // while dead-center 1000 Hz vocal is cleanly stripped into vocals.wav.
+        let stereoMixWav = dspDir.appendingPathComponent("stereo_mix.wav")
+        let stereoInstWav = dspDir.appendingPathComponent("stereo_inst.wav")
+        let stereoVocWav = dspDir.appendingPathComponent("stereo_voc.wav")
+        do {
+            let wavSettings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sr,
+                AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ]
+            let mixFile = try! AVAudioFile(forWriting: stereoMixWav, settings: wavSettings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            let mixBuf = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(nFrames))!
+            mixBuf.frameLength = AVAudioFrameCount(nFrames)
+            for i in 0..<nFrames {
+                let t = Double(i) / sr
+                let guitarLeftOnly = Float(0.45 * sin(2.0 * Double.pi * 440.0 * t))
+                let centerVocal = Float(0.35 * sin(2.0 * Double.pi * 1000.0 * t))
+                mixBuf.floatChannelData![0][i] = guitarLeftOnly + centerVocal
+                mixBuf.floatChannelData![1][i] = centerVocal
+            }
+            try! mixFile.write(from: mixBuf)
+        }
+        try! KaraokeDspProcessor.splitStereoMidSide(inputWavURL: stereoMixWav, instrumentalOutURL: stereoInstWav, vocalsOutURL: stereoVocWav)
+        let sInstFile = try! AVAudioFile(forReading: stereoInstWav)
+        let sInstBuf = AVAudioPCMBuffer(pcmFormat: sInstFile.processingFormat, frameCapacity: AVAudioFrameCount(sInstFile.length))!
+        try! sInstFile.read(into: sInstBuf)
+        var leftEnergy = 0.0
+        var rightEnergy = 0.0
+        for i in 4096..<(Int(sInstBuf.frameLength) - 2048) {
+            let lv = Double(sInstBuf.floatChannelData![0][i])
+            let rv = Double(sInstBuf.floatChannelData![1][i])
+            leftEnergy += lv * lv
+            rightEnergy += rv * rv
+        }
+        assertTrue(leftEnergy > rightEnergy * 15.0, "vDSP STFT keeps hard-panned left guitar strictly on Left channel without hollow L-R bleed (L=\(leftEnergy), R=\(rightEnergy))")
+        assertEqual(KaraokeEngineMode.allCases.map(\.rawValue), ["nonAI", "studioAI"], "both Non-AI and Studio AI engine modes exposed")
+        let nextQ = NextQueueTrack(id: "dQw4w9WgXcQ", title: "  ", artist: "Artist")
+        assertEqual(nextQ.displayName, "Next Track", "blank next queue title falls back cleanly")
+        assertEqual(KaraokePrewarmState.preparing(videoId: "abc12345678", title: "Next Song", progress: 65).shortLabel, "Up Next: Next Song · 65%", "prewarm state formats progress cleanly")
+        assertEqual(KaraokePrewarmState.ready(videoId: "abc12345678", title: "Next Song").shortLabel, "Up Next Ready ✓ · Next Song", "prewarm ready label formats cleanly")
+
         print("ALL_SWIFT_CORE_TESTS_PASSED")
     }
 }
@@ -331,7 +525,9 @@ SWIFT
 swiftc \
   -parse-as-library \
   -target "arm64-apple-macos14.0" \
+  -framework Accelerate \
   -framework AppKit \
+  -framework AVFoundation \
   -framework SwiftUI \
   -framework CoreText \
   -framework NaturalLanguage \
@@ -346,6 +542,9 @@ swiftc \
   "${SOURCES_DIR}/WebAssets.swift" \
   "${SOURCES_DIR}/ThemePreset.swift" \
   "${SOURCES_DIR}/ArtworkPalette.swift" \
+  "${SOURCES_DIR}/KaraokeModels.swift" \
+  "${SOURCES_DIR}/KaraokeDspProcessor.swift" \
+  "${SOURCES_DIR}/KaraokeStudioService.swift" \
   "${SOURCES_DIR}/UpdateService.swift" \
   "${TMP_TEST}" \
   -o "${TMP_BIN}"

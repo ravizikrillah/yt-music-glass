@@ -36,8 +36,13 @@ new vm.Script(bridge, { filename: 'bridge.js' });
 
 assert(installer.includes('window.__ytmgSetThemePreset'), 'theme-installer.js supports theme presets');
 assert(installer.includes('window.__ytmgSetZenMode'), 'theme-installer.js supports Web Zen Mode');
+assert(installer.includes('captureQueueTracks'), 'theme-installer.js captures InnerTube queue tracks');
 assert(bridge.includes('emitToNative('), 'bridge.js uses emitToNative');
 assert(bridge.includes('window.webkit.messageHandlers.ytmgBridge'), 'bridge.js supports WKWebView bridge');
+assert(bridge.includes('window.__ytmgSetStudioStemMute'), 'bridge.js supports Studio AI stem mute handoff');
+assert(bridge.includes('extractNextQueueTrack'), 'bridge.js extracts Up Next queue track for background pre-processing');
+assert(bridge.includes('playlistPanelVideoWrapperRenderer'), 'bridge.js unwraps Song/Video wrapper queue items');
+assert(!bridge.includes('createMediaElementSource'), 'bridge.js avoids broken WebKit MSE createMediaElementSource');
 assert(!bridge.includes('__TAURI_INTERNALS__'), 'bridge.js removes Tauri IPC');
 
 console.log('WEB_ASSETS_VERIFIED');
